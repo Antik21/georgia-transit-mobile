@@ -729,6 +729,10 @@ try {
   await waitFor('The browser opening records its own analytics client', () => analyticsRequests.some(
     (event) => event.client === 'web' && event.zoomType == null,
   ));
+  const browserOpening = analyticsRequests.find((event) => event.client === 'web');
+  const telegramOpening = analyticsRequests.find((event) => event.client === 'telegram_mini_app');
+  assert.notEqual(browserOpening.sessionId, telegramOpening.sessionId);
+  assert.equal(browserOpening.deviceId, telegramOpening.deviceId);
   await waitFor('The browser restores the most recently chosen city', () =>
     bffRequests.slice(requestsBeforeBrowserReload).includes(`/v1/cities/${otherCityId}/stops/nearby`));
   await waitFor('Previously granted browser geolocation locates the user on open', `${permissionIs('granted')} && !${visible(testId('location-status'))}`);

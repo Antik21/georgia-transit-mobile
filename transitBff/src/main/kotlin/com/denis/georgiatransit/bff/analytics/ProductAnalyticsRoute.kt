@@ -105,6 +105,7 @@ internal data class AnalyticsRequest(
             else -> Catalog.Identify
         }
         put("device_id", deviceId)
+        put("user_id", deviceId)
         put("event_type", eventType)
         put("session_id", sessionId)
         put("time", time)

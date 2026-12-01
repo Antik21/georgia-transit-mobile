@@ -1,7 +1,9 @@
 import { translations } from "./locales.js";
 
 const preferenceKey = "gt-landing-analytics";
+const deviceKey = "gt-landing-analytics-device";
 const sessionKey = "gt-landing-analytics-session";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const inactivityLimit = 30 * 60 * 1000;
 let preference = null;
 try {
@@ -9,16 +11,29 @@ try {
 } catch {}
 let session = null;
 
+function getDeviceId(previousId) {
+  try {
+    const stored = localStorage.getItem(deviceKey);
+    if (uuidPattern.test(stored)) return stored;
+  } catch {}
+  const id = typeof previousId === "string" && uuidPattern.test(previousId) ? previousId : crypto.randomUUID();
+  try {
+    localStorage.setItem(deviceKey, id);
+  } catch {}
+  return id;
+}
+
 function getSession(time) {
   if (!session) {
     try {
       session = JSON.parse(sessionStorage.getItem(sessionKey));
     } catch {}
   }
-  if (!session?.deviceId || !Number.isSafeInteger(session.sessionId) ||
+  const deviceId = getDeviceId(session?.deviceId);
+  if (session?.deviceId !== deviceId || !Number.isSafeInteger(session.sessionId) ||
       !Number.isSafeInteger(session.lastEvent) || time < session.lastEvent ||
       time - session.lastEvent >= inactivityLimit) {
-    session = { deviceId: crypto.randomUUID(), sessionId: time };
+    session = { deviceId, sessionId: time };
   }
   session.lastEvent = time;
   try {
@@ -101,6 +116,9 @@ export function initLandingAnalytics() {
   const applyPreference = () => {
     if (preference !== "allowed") {
       session = null;
+      try {
+        localStorage.removeItem(deviceKey);
+      } catch {}
       try {
         sessionStorage.removeItem(sessionKey);
       } catch {}

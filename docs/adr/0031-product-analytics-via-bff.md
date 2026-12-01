@@ -46,10 +46,11 @@ identity data stay outside the analytics contract.
 - The landing site uses a separate `landing` client value and sends page views, language
   changes and clicks on app links after the visitor opts in. All three events include the page
   language. A language change also includes the previous language. A click also includes the
-  destination platform. The site uses a random tab session ID and forwards requests to the same
+  destination platform. The site stores a random visitor UUID in local storage after consent and
+  removes it on opt-out. A tab tracks its session start separately. The site forwards requests to the same
   BFF route through a same-origin rewrite.
 - Use the existing client HTTP stack to send a bounded, typed request to `POST /v1/analytics`.
-  The BFF maps the request to Amplitude HTTP V2 and uses a deterministic `insert_id` per
+  The BFF sends the stored UUID as both `device_id` and `user_id` to Amplitude HTTP V2 and uses a deterministic `insert_id` per
   installation, session, client and type. It holds the project ingestion key and selects the
   configured US or EU data region. The route accepts only the documented event shapes and fields.
   User IP, location, URLs, Telegram payloads, and advertising identifiers stay out of the event.
