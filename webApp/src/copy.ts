@@ -173,6 +173,8 @@ const translations: Record<Language, Copy> = {
     cityUnavailable: "ไม่พร้อมใช้งาน",
     cityExperimental: "การทดลอง",
     openMap: "เปิดแผนที่",
+    cityPrivacyNotice: "เมื่อแตะ “%1$s” คุณยอมรับ%2$s",
+    cityPrivacyLink: "นโยบายความเป็นส่วนตัว",
     retry: "ลองอีกครั้ง",
     map: "แผนที่",
     mapLoading: "กำลังเปิดแผนที่...",
