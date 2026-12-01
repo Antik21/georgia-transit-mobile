@@ -18,13 +18,19 @@ open class GeorgiaTransitApplication : Application() {
         val analytics = getSharedPreferences("product_analytics", MODE_PRIVATE)
         val deviceId = loadAnalyticsDeviceId(
             { analytics.getString("device_id", null) },
-            { analytics.edit().putString("device_id", it).apply() },
+            { newId ->
+                analytics.edit()
+                    .putString("device_id", newId)
+                    .putLong(PendingInstallFirstOpen, System.currentTimeMillis())
+                    .apply()
+            },
         )
         val amplitudeKey = if (BuildConfig.DEBUG) {
             BuildConfig.SANDBOX_AMPLITUDE_API_KEY
         } else {
             NativeAmplitudeConfiguration.ProductionApiKey
         }
+        val sink = amplitudeKey.takeIf(String::isNotBlank)?.let { AmplitudeProductAnalytics(this, it, deviceId) }
         initGeorgiaTransitKoin(
             selectedCityStore = AndroidSelectedCityStore(this),
             runtimeConfigurationSource = AndroidRuntimeBootstrapConfigurationSource(),
@@ -33,9 +39,8 @@ open class GeorgiaTransitApplication : Application() {
             appTelemetry = FirebaseAppTelemetry(this),
             analyticsClient = AnalyticsClient.Android,
             analyticsDeviceId = deviceId,
-            nativeAnalytics = amplitudeKey.takeIf(String::isNotBlank)?.let {
-                AmplitudeProductAnalytics(this, it, deviceId)
-            },
+            nativeAnalytics = sink,
         )
+        if (sink != null) reportPendingInstall(this, analytics, deviceId, sink)
     }
 }

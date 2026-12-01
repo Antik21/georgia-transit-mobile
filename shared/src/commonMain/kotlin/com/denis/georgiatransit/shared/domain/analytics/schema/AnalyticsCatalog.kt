@@ -14,6 +14,7 @@ object AnalyticsCatalog {
     const val LandingPageViewed = "landing_page_viewed"
     const val LandingLanguageChanged = "landing_language_changed"
     const val LandingPlatformClicked = "landing_platform_clicked"
+    const val AndroidInstallAttributed = "android_install_attributed"
 
     const val Client = "client"
     const val City = "city"
@@ -24,6 +25,7 @@ object AnalyticsCatalog {
     const val Language = "language"
     const val PreviousLanguage = "previous_language"
     const val TargetPlatform = "target_platform"
+    const val InstallSource = "install_source"
 
     const val Android = "android"
     const val Ios = "ios"

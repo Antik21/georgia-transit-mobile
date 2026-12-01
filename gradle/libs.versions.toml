@@ -23,6 +23,7 @@ spotless = "8.10.2"
 chucker = "4.3.1"
 firebase-bom = "35.2.0"
 amplitude-android = "1.36.0"
+play-install-referrer = "2.2"
 firebase-crashlytics-plugin = "3.0.8"
 google-services = "4.6.0"
 snakeyaml = "2.4"
@@ -77,6 +78,7 @@ firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "fir
 firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 amplitude-android = { module = "com.amplitude:analytics-android", version.ref = "amplitude-android" }
+play-install-referrer = { module = "com.android.installreferrer:installreferrer", version.ref = "play-install-referrer" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 
