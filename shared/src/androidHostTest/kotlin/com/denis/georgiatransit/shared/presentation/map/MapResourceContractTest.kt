@@ -467,9 +467,8 @@ class MapResourceContractTest {
             "!it.routeHighlight.isHighlighted",
             "SOURCE_REVISION_PROPERTY, renderState.stopSourceRevision.toString()",
             "marker.pinArtwork.imageId",
-            "marker.routeHighlight.markerRadius",
-            "MARKER_STROKE_COLOR_PROPERTY, TRANSPARENT_STOP_COLOR",
-            "marker.routeHighlight.markerStrokeWidth",
+            "routeDot.position.asMapPoint()",
+            "ROUTE_COLOR_PROPERTY, routeDot.colorArgb.asMapColor()",
         )
         assertCodePath(
             iosStops,
@@ -477,9 +476,8 @@ class MapResourceContractTest {
             "marker.pinArtwork.imageId",
             "Self.sourceRevisionProperty: String(sourceRevision)",
             "Self.stopPinProperty: pin",
-            "marker.routeHighlight.markerRadius",
-            "Self.markerStrokeColorProperty: Self.transparentStopColor",
-            "marker.routeHighlight.markerStrokeWidth",
+            "dot.position.longitude, dot.position.latitude",
+            "Self.routeColorProperty: mapColor(dot.colorArgb)",
         )
         assertCodePath(
             androidSources,
@@ -734,7 +732,7 @@ class MapResourceContractTest {
             "private fun ordinaryStopFeatures",
             "private fun polylineFeatures",
         )
-        val androidOrdinaryStopFeature = androidOrdinaryStopFactories.functionBody(".map { marker ->")
+        val androidOrdinaryStopFeature = androidOrdinaryStopFactories.functionBody(".flatMap { marker ->")
         val androidClusterFeature = androidOrdinaryStopFactories.functionBody(".map { cluster ->")
         val androidVehicleFeatures = androidVehicles.declarationSection(
             "private fun vehicleFeatures",

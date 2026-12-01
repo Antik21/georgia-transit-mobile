@@ -79,7 +79,7 @@ const demoCity = {
   id: fixtureCityId,
   name: localized('Demo City'),
   center: position,
-  defaultZoom: 15,
+  defaultZoom: 16,
   capabilities: {
     routes: true,
     stops: true,
@@ -95,6 +95,7 @@ const demoCity = {
 
 const batumiCity = {
   ...demoCity,
+  defaultZoom: 15,
   id: otherCityId,
   name: localized('Batumi'),
   center: { latitude: 41.6500, longitude: 41.6390 },

@@ -98,6 +98,7 @@ export interface MapStopPin {
   readonly longitude: number;
   readonly label: string;
   readonly pin: StopPin;
+  readonly routeDot: { readonly latitude: number; readonly longitude: number; readonly color: string } | null | undefined;
   readonly scale: number;
   readonly selected: boolean;
   readonly highlighted: boolean;

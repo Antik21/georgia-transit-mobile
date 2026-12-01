@@ -59,12 +59,24 @@ internal fun installSourcesAndLayers(loadedStyle: Style, vehicleLayer: SymbolLay
         ),
     )
     loadedStyle.addLayer(
-        CircleLayer(STOPS_LAYER_ID, STOPS_SOURCE_ID).withProperties(
-            circleColor(Expression.get(MARKER_COLOR_PROPERTY)),
-            circleRadius(Expression.get(MARKER_RADIUS_PROPERTY)),
-            circleStrokeColor(Expression.get(MARKER_STROKE_COLOR_PROPERTY)),
-            circleStrokeWidth(Expression.get(MARKER_STROKE_WIDTH_PROPERTY)),
-        ),
+        CircleLayer(STOPS_LAYER_ID, STOPS_SOURCE_ID)
+            .withFilter(Expression.eq(Expression.get(FEATURE_KIND_PROPERTY), Expression.literal(FEATURE_KIND_CLUSTER)))
+            .withProperties(
+                circleColor(Expression.get(MARKER_COLOR_PROPERTY)),
+                circleRadius(Expression.get(MARKER_RADIUS_PROPERTY)),
+                circleStrokeColor(Expression.get(MARKER_STROKE_COLOR_PROPERTY)),
+                circleStrokeWidth(Expression.get(MARKER_STROKE_WIDTH_PROPERTY)),
+            ),
+    )
+    loadedStyle.addLayer(
+        CircleLayer(ROUTE_DOTS_LAYER_ID, STOPS_SOURCE_ID)
+            .withFilter(Expression.eq(Expression.get(FEATURE_KIND_PROPERTY), Expression.literal(FEATURE_KIND_ROUTE_DOT)))
+            .withProperties(
+                circleColor("#FFFFFF"),
+                circleRadius(RouteStopStyle.dotRadius.toFloat()),
+                circleStrokeColor(Expression.get(ROUTE_COLOR_PROPERTY)),
+                circleStrokeWidth(RouteStopStyle.dotStrokeWidth.toFloat()),
+            ).apply { maxZoom = RouteStopStyle.pinMinZoom.toFloat() },
     )
     loadedStyle.addLayer(stopPinLayer(STOPS_SOURCE_ID))
     loadedStyle.addLayer(vehicleLayer)
@@ -121,6 +133,8 @@ internal const val MARKER_STROKE_WIDTH_PROPERTY = "markerStrokeWidth"
 internal const val ROUTE_COLOR_PROPERTY = "routeColor"
 internal const val ROUTE_WIDTH_PROPERTY = "routeWidth"
 internal const val ROUTE_OPACITY_PROPERTY = "routeOpacity"
+internal const val ROUTE_DOTS_LAYER_ID = "gt-route-stop-dots"
+internal const val FEATURE_KIND_ROUTE_DOT = "routeStopDot"
 internal const val FEATURE_KIND_STOP = "stop"
 internal const val FEATURE_KIND_CLUSTER = "cluster"
 internal const val FEATURE_KIND_VEHICLE = "vehicle"

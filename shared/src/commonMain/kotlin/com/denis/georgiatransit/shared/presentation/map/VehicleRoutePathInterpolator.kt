@@ -255,12 +255,12 @@ internal object VehicleRoutePathInterpolator {
     }
 }
 
-private fun projectOnSegment(
+internal fun projectOnSegment(
     target: GeoPoint,
     start: GeoPoint,
     end: GeoPoint,
-    startAlongMeters: Double,
-    endAlongMeters: Double,
+    startAlongMeters: Double = 0.0,
+    endAlongMeters: Double = startAlongMeters,
 ): VehicleRouteProjection? {
     val latitudeScale = METERS_PER_LATITUDE_DEGREE
     val longitudeScale = latitudeScale * cos(target.latitude * PI / 180.0)
@@ -320,7 +320,7 @@ private const val MIN_BEARING_DISTANCE_METERS = 0.1
 private const val BEARING_SAMPLE_METERS = 4.0
 private const val MIN_PATH_METERS = 1.0
 private const val LOOP_CLOSURE_METERS = 50.0
-private const val MAX_PROJECTION_METERS = 120.0
+internal const val MAX_PROJECTION_METERS = 120.0
 private const val PROJECTION_CANDIDATE_WINDOW_METERS = 20.0
 private const val PROJECTION_EQUIVALENT_ALONG_METERS = 50.0
 private const val MAX_PROJECTION_CANDIDATES = 8

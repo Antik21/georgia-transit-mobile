@@ -10,6 +10,8 @@ internal class MapRenderProjector(
     private val selection: MapStopSelection,
     private val vehicles: MapVehiclePresentation,
 ) {
+    private val routeDots = RouteStopDots()
+
     fun project(
         city: TransitCity, fix: UserLocationFix?, viewportZoom: Double?, styleUrl: String?,
         stops: MapStopsProjector, geometry: RouteGeometrySnapshot, routeFrame: MapRouteFrameData,
@@ -20,7 +22,7 @@ internal class MapRenderProjector(
         return MapRenderState(
             camera = command,
             bffStyleUrl = styleUrl,
-            stops = stops.visibleMarkers(fix?.point, viewportZoom ?: command.zoom),
+            stops = routeDots.project(stops.visibleMarkers(fix?.point, viewportZoom ?: command.zoom), geometry),
             stopClusters = persistentListOf(),
             vehicles = vehicles.vehicleMarkers,
             polylines = geometry.polylines,

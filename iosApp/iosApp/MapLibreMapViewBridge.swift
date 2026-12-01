@@ -333,11 +333,20 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
         style.addLayer(accuracyStrokeLayer)
 
         let stopsLayer = MLNCircleStyleLayer(identifier: Self.stopsLayerID, source: stopsSource)
+        stopsLayer.predicate = NSPredicate(format: "%K == %@", Self.featureKindProperty, Self.clusterFeatureKind)
         stopsLayer.circleColor = NSExpression(forKeyPath: Self.markerColorProperty)
         stopsLayer.circleRadius = NSExpression(forKeyPath: Self.markerRadiusProperty)
         stopsLayer.circleStrokeColor = NSExpression(forKeyPath: Self.markerStrokeColorProperty)
         stopsLayer.circleStrokeWidth = NSExpression(forKeyPath: Self.markerStrokeWidthProperty)
         style.addLayer(stopsLayer)
+        let dots = MLNCircleStyleLayer(identifier: Self.routeDotsLayerID, source: stopsSource)
+        dots.predicate = NSPredicate(format: "%K == %@", Self.featureKindProperty, Self.routeDotKind)
+        dots.maximumZoomLevel = Float(RouteStopStyle.shared.pinMinZoom)
+        dots.circleColor = NSExpression(forConstantValue: UIColor.white)
+        dots.circleRadius = NSExpression(forConstantValue: RouteStopStyle.shared.dotRadius)
+        dots.circleStrokeColor = NSExpression(forKeyPath: Self.routeColorProperty)
+        dots.circleStrokeWidth = NSExpression(forConstantValue: RouteStopStyle.shared.dotStrokeWidth)
+        style.addLayer(dots)
         style.addLayer(stopPinLayer(source: stopsSource))
 
         let vehiclesLayer = MLNSymbolStyleLayer(identifier: Self.vehiclesLayerID, source: vehiclesSource)
@@ -596,9 +605,9 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
             .enumerated()
             .filter { $0.offset < Self.maximumStopMarkers || $0.element.isSelected }
             .map(\.element)
-            .map { marker in
+            .flatMap { marker -> [[String: Any]] in
                 let pin = marker.pinArtwork.imageId
-                return feature(
+                let stop = feature(
                     id: marker.stableId,
                     coordinates: [marker.position.longitude, marker.position.latitude],
                     properties: [
@@ -609,12 +618,19 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                         Self.stopPinProperty: pin,
                         Self.stopPinScaleProperty: marker.pinScale,
                         Self.stopPinSelectedProperty: marker.isSelected,
-                        Self.markerColorProperty: Self.transparentStopColor,
-                        Self.markerRadiusProperty: marker.routeHighlight.markerRadius,
-                        Self.markerStrokeColorProperty: Self.transparentStopColor,
-                        Self.markerStrokeWidthProperty: marker.routeHighlight.markerStrokeWidth,
                     ]
                 )
+                guard let dot = marker.routeDot else { return [stop] }
+                return [stop, feature(
+                    id: marker.stableId,
+                    coordinates: [dot.position.longitude, dot.position.latitude],
+                    properties: [
+                        Self.featureIDProperty: marker.stableId,
+                        Self.featureKindProperty: Self.routeDotKind,
+                        Self.sourceRevisionProperty: String(sourceRevision),
+                        Self.routeColorProperty: mapColor(dot.colorArgb),
+                    ]
+                )]
             }
     }
 
@@ -650,6 +666,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
             in: pinHitRect, layerID: Self.selectedStopPinLayerID, kind: Self.stopFeatureKind
         ) ?? entityFeature(
             in: pinHitRect, layerID: Self.stopPinLayerID(sourceID: Self.stopsSourceID), kind: Self.stopFeatureKind
+        ) ?? entityFeature(
+            in: pinHitRect, layerID: Self.routeDotsLayerID, kind: Self.routeDotKind
         )
         if let stop = visibleStop {
             _ = onMapEvent(MapPlatformEventStopTapped(stopId: stop.id, sourceRevision: stop.sourceRevision))
@@ -742,6 +760,7 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
 
     private func stopPinLayer(source: MLNShapeSource, identifier: String? = nil) -> MLNSymbolStyleLayer {
         let layer = MLNSymbolStyleLayer(identifier: identifier ?? Self.stopPinLayerID(sourceID: source.identifier), source: source)
+        layer.minimumZoomLevel = Float(RouteStopStyle.shared.pinMinZoom)
         layer.iconImageName = NSExpression(forKeyPath: Self.stopPinProperty)
         layer.iconScale = NSExpression(forKeyPath: Self.stopPinScaleProperty)
         layer.iconAnchor = NSExpression(forConstantValue: "bottom")
@@ -1131,8 +1150,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                     isSelected: $0.isSelected,
                     pinImageId: $0.pinArtwork.imageId,
                     pinScale: $0.pinScale,
-                    radius: $0.routeHighlight.markerRadius,
-                    strokeWidth: $0.routeHighlight.markerStrokeWidth,
+                    dotPosition: $0.routeDot.map { RenderCoordinate($0.position) },
+                    dotColor: $0.routeDot?.colorArgb,
                     count: nil
                 )
             }
@@ -1149,8 +1168,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                     isSelected: false,
                     pinImageId: "",
                     pinScale: 0,
-                    radius: 0,
-                    strokeWidth: 0,
+                    dotPosition: nil,
+                    dotColor: nil,
                     count: $0.stopCount
                 )
             }
@@ -1193,6 +1212,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private static let emphasizedPolylinesSourceID = "gt-emphasized-polylines-source"
     private static let userLocationSourceID = "gt-user-location-source"
     private static let userAccuracySourceID = "gt-user-accuracy-source"
+    private static let routeDotsLayerID = "gt-route-stop-dots"
+    private static let routeDotKind = "routeStopDot"
     private static let stopsLayerID = "gt-stops-layer"
     private static let selectedStopPinLayerID = "gt-selected-stop-pins"
     private static let vehiclesLayerID = "gt-vehicles-layer"
@@ -1214,7 +1235,6 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private static let featureKindProperty = "featureKind"
     private static let sourceRevisionProperty = "sourceRevision"
     private static let accessibilityLabelProperty = "accessibilityLabel"
-    private static let transparentStopColor = "rgba(0,0,0,0)"
     private static let stopPinProperty = "stopPin"
     private static let stopPinScaleProperty = "stopPinScale"
     private static let stopPinSelectedProperty = "stopPinSelected"
@@ -1276,8 +1296,8 @@ private struct StopRenderInput: Equatable {
     let isSelected: Bool
     let pinImageId: String
     let pinScale: Float
-    let radius: Double
-    let strokeWidth: Double
+    let dotPosition: RenderCoordinate?
+    let dotColor: Int64?
     let count: Int32?
 }
 

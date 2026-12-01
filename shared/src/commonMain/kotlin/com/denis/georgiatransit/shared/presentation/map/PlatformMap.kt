@@ -102,6 +102,7 @@ data class MapStopMarker(
     val routeHighlight: StopRouteHighlightUi = StopRouteHighlightUi(),
     val isOutsideSelectedRoutes: Boolean = false,
     val representsGroup: Boolean = false,
+    val routeDot: RouteStopDot? = null,
 ) {
     val pinArtwork: StopPinArtwork
         get() = if (isSelected) routeHighlight.selectedPinArtwork else routeHighlight.pinArtwork
