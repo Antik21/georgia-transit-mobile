@@ -2,6 +2,7 @@ package com.denis.georgiatransit.bff.provider
 
 import com.denis.georgiatransit.bff.api.GeoPoint
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 
@@ -64,34 +65,80 @@ internal fun chainMeters(a: GeoPoint, b: GeoPoint): Double {
     return 12_742_000.0 * kotlin.math.asin(kotlin.math.sqrt(h.coerceIn(0.0, 1.0)))
 }
 
-internal data class BatumiVehicleProjection(val vehicleId: String, val alongMeters: Double, val status: Int)
+internal sealed interface BatumiVehicleMatch {
+    data object UncertainDirection : BatumiVehicleMatch
+}
+
+internal data class BatumiVehicleProjection(
+    val vehicleId: String,
+    val alongMeters: Double,
+    val status: Int,
+    val currentPassOnly: Boolean,
+) : BatumiVehicleMatch {
+    fun canServe(target: RoutePoint): Boolean = !currentPassOnly ||
+        (target.status == status && target.cumulativeMeters >= alongMeters - EtaPassedStopToleranceMeters)
+}
+
+// Nearby parallel branches can differ by a lane width. Never jump to a distant segment to fit a heading.
+private const val BranchDistanceToleranceMeters = 20.0
+private const val PoorLateralFixMeters = 40.0
+private fun opposed(a: Double, b: Double) = abs((a - b + 540.0) % 360.0 - 180.0) >= 120.0
 
 internal fun projectVehicle(
     catalog: BatumiCatalog,
     routeId: String,
     cycle: RouteCycle,
     live: BatumiLiveVehicle,
-): BatumiVehicleProjection? {
-    if (!isNearRouteGeometry(catalog.geometry(routeId), live.vehicle.position)) {
-        return null
-    }
+): BatumiVehicleMatch? {
+    val position = live.vehicle.position
+    if (!isNearRouteGeometry(catalog.geometry(routeId), position)) return null
     val status = live.status ?: cycle.statuses.singleOrNull() ?: return null
     if (status < 0) return null
-    var best: PolylineProjection? = null
-    cycle.chain.indices.forEach { index ->
-        val start = cycle.chain[index]
-        val end = cycle.chain[(index + 1) % cycle.chain.size]
-        if (start.status != status || end.status != status) return@forEach
-        val candidate = projectSegment(
-            start.stop.position,
-            end.stop.position,
-            live.vehicle.position,
-            start.cumulativeMeters,
-        )
-        if (best == null || candidate.distanceMeters < requireNotNull(best).distanceMeters) best = candidate
+    val heading = live.vehicle.bearing
+    var nearest: PolylineProjection? = null
+    var nearestIndex = -1
+    var compatible: PolylineProjection? = null
+    for (i in cycle.chain.indices) {
+        val start = cycle.chain[i]
+        val end = cycle.chain[(i + 1) % cycle.chain.size]
+        if (start.status != status || end.status != status || start.stop.position == end.stop.position) continue
+        val candidate = projectSegment(start.stop.position, end.stop.position, position, start.cumulativeMeters)
+        if (candidate.distanceMeters > EtaMaxProjectionMeters) continue
+        if (nearest == null || candidate.distanceMeters < nearest.distanceMeters) {
+            nearest = candidate
+            nearestIndex = i
+        }
+        if (heading != null && !opposed(heading, cycle.segmentBearings[i]) &&
+            (compatible == null || candidate.distanceMeters < compatible.distanceMeters)
+        ) {
+            compatible = candidate
+        }
     }
-    return best?.takeIf { it.distanceMeters <= EtaMaxProjectionMeters }
-        ?.let { BatumiVehicleProjection(live.vehicle.id, it.alongMeters, status) }
+    val closest = nearest ?: return null
+    val match = if (heading == null) {
+        // A poorly localized stationary bus between opposite lanes cannot establish which pass serves the stop.
+        if (closest.distanceMeters > PoorLateralFixMeters &&
+            cycle.hasNearbyOpposingSegment(position, nearestIndex, closest.distanceMeters)
+        ) return BatumiVehicleMatch.UncertainDirection
+        closest
+    } else {
+        compatible?.takeIf { it.distanceMeters <= closest.distanceMeters + BranchDistanceToleranceMeters }
+            ?: return BatumiVehicleMatch.UncertainDirection
+    }
+    return BatumiVehicleProjection(live.vehicle.id, match.alongMeters, status,
+        currentPassOnly = heading != null && routeId !in catalog.circleRouteIds,
+    )
+}
+
+private fun RouteCycle.hasNearbyOpposingSegment(position: GeoPoint, matchedIndex: Int, distance: Double): Boolean {
+    val limit = minOf(EtaMaxProjectionMeters, distance + BranchDistanceToleranceMeters)
+    return chain.indices.any { i ->
+        val start = chain[i]
+        val end = chain[(i + 1) % chain.size]
+        start.status == end.status && start.stop.position != end.stop.position &&
+            opposed(segmentBearings[matchedIndex], segmentBearings[i]) &&
+            projectSegment(start.stop.position, end.stop.position, position, start.cumulativeMeters).distanceMeters <= limit
+    }
 }
 
 internal fun projectSegment(

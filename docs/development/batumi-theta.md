@@ -44,10 +44,12 @@ worker and its last-known-good snapshot are process-local and are cancelled duri
 
 The BFF builds a cyclic stop chain ordered by `Status + Order`, preserves the live bus `Status`, and
 projects GPS only onto segments for that route part. The published route shape independently bounds
-GPS to a 150 m corridor. GPS supplies position, not speed: the estimator uses a stable per-route
+GPS to a 150 m corridor. GPS supplies position and a movement heading: the estimator uses a stable per-route
 moving-speed profile with a 25.1 km/h fallback. Intermediate stops add 40 seconds each; the target
 stop is excluded. A bus up to 150 m beyond a stop is treated as arriving, while a target farther
-behind wraps to the next cycle. Estimates over 45 minutes, an invalid status/projection, or stale
+behind can wrap to the next cycle. On non-circular routes with a GPS heading, boards and live trip
+plans only use stops ahead on the current route part (with the same 150 m tolerance). Opposing motion
+or an ambiguous fix between opposite branches suppresses the affected ETA immediately. Estimates over 45 minutes, an invalid status/projection, or stale
 data are omitted. Every qualifying vehicle is returned, so duplicate route labels are expected. A
 vehicle survives one missing live snapshot, then is removed unless it is reconfirmed. `expectedAt`
 and whole-minute `expectedInMinutes` agree, and the app labels the source “approximately” in RU/EN/KA.

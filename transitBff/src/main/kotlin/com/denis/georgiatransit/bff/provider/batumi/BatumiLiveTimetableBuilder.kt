@@ -31,7 +31,7 @@ internal object BatumiLiveTimetableBuilder {
             budget.checkpoint()
             val cycle = catalog.cycle(routeId)
             vehiclesByRoute[routeId].orEmpty().mapNotNull { live ->
-                projectVehicle(catalog, routeId, cycle, live)
+                projectVehicle(catalog, routeId, cycle, live) as? BatumiVehicleProjection
             }
         }
         val services = network.patterns.map { meta ->
@@ -80,7 +80,9 @@ internal object BatumiLiveTimetableBuilder {
         val position = vehicle.alongMeters
         fun at(meters: Double) = observedAt.epochSecond + stopChainSeconds(meters, metersPerSecond, cycle.stopsBefore(position, meters)).roundToLong()
         along.indices.forEach { index ->
-            val chainMeters = cycle.chain[meta.chainIndices[index]].cumulativeMeters
+            val target = cycle.chain[meta.chainIndices[index]]
+            if (!vehicle.canServe(target)) return@forEach
+            val chainMeters = target.cumulativeMeters
             val ahead = chainMeters - position >= -EtaPassedStopToleranceMeters
             val distance = forwardCycleDistance(position, chainMeters, cycle.totalMeters)
             when {
@@ -88,7 +90,7 @@ internal object BatumiLiveTimetableBuilder {
                 ahead -> {
                     current[index] = at(distance)
                     // A rider boarding a passed stop on the next circuit must still reach the stops ahead of the bus now.
-                    if (!meta.circle) nextCircuit[index] = at(distance + cycle.totalMeters)
+                    if (!meta.circle && !vehicle.currentPassOnly) nextCircuit[index] = at(distance + cycle.totalMeters)
                 }
                 meta.circle -> return@forEach
                 else -> nextCircuit[index] = at(distance)
