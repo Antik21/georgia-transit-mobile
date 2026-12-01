@@ -24,7 +24,7 @@ internal class AmplitudeProductAnalytics(application: Application, apiKey: Strin
             trackingOptions = TrackingOptions().disableAdid().disableAppSetId().disableIpAddress()
                 .disableLatLng().disableCity().disableDma().disableRegion().disableCountry(),
         ),
-    )
+    ).also { it.setUserId(deviceId) }
 
     override fun send(event: NativeAnalyticsEvent) {
         if (event.isIdentify) {
