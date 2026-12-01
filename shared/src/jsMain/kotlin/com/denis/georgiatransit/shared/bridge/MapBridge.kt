@@ -327,7 +327,7 @@ class MapBridge internal constructor(
         if (!disposed) viewModel.dispatchAction(Action.StopSelected(StopId(id), revision))
     }
 
-    /** A map pin tap: unlike [selectStop] it is checked against the visible markers and may zoom into a group. */
+    /** Taps on map pins and dots must reference a visible stop in the current source revision. */
     fun tapStop(id: String, sourceRevision: String) {
         val revision = sourceRevision.toLongOrNull() ?: return
         if (!disposed) viewModel.dispatchAction(Action.MapEventReceived(MapPlatformEvent.StopTapped(StopId(id), revision)))

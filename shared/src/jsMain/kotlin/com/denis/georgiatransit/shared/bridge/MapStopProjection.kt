@@ -33,17 +33,20 @@ class StopPin(
 )
 
 @JsExport
+class MapRouteStopDot(val latitude: Double, val longitude: Double, val color: String)
+
+@JsExport
 class MapStopPin(
     val id: String,
     val latitude: Double,
     val longitude: Double,
     val label: String,
     val pin: StopPin,
+    val routeDot: MapRouteStopDot?,
     val scale: Double,
     val selected: Boolean,
     val highlighted: Boolean,
     val outsideSelectedRoutes: Boolean,
-    val representsGroup: Boolean,
 )
 
 @JsExport
@@ -69,11 +72,11 @@ internal fun stopLayerOf(revision: Long, stops: List<MapStopMarker>, clusters: L
                 longitude = marker.position.longitude,
                 label = marker.accessibilityLabel,
                 pin = pins.getOrPut(artwork.imageId) { artwork.toJs() },
+                routeDot = marker.routeDot?.let { MapRouteStopDot(it.position.latitude, it.position.longitude, it.colorArgb.toCssColor()) },
                 scale = marker.pinScale.toDouble(),
                 selected = marker.isSelected,
                 highlighted = marker.routeHighlight.isHighlighted,
                 outsideSelectedRoutes = marker.isOutsideSelectedRoutes,
-                representsGroup = marker.representsGroup,
             )
         }.toTypedArray(),
         clusters = clusters.map {

@@ -13,6 +13,7 @@ internal fun MapLibreMap.hitTestEntity(point: LatLng, density: Float): MapPlatfo
     val pinHitRect = RectF(screenPoint.x - 0.5f, screenPoint.y - 0.5f, screenPoint.x + 0.5f, screenPoint.y + 0.5f)
     val visibleStop = findEntityFeature(pinHitRect, SELECTED_STOP_PIN_LAYER_ID, FEATURE_KIND_STOP)
         ?: findEntityFeature(pinHitRect, stopPinLayerId(STOPS_SOURCE_ID), FEATURE_KIND_STOP)
+        ?: findEntityFeature(pinHitRect, ROUTE_DOTS_LAYER_ID, FEATURE_KIND_ROUTE_DOT)
     if (visibleStop != null) {
         return MapPlatformEvent.StopTapped(StopId(visibleStop.first), visibleStop.second)
     }
