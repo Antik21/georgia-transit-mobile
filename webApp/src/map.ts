@@ -1,5 +1,6 @@
 import {
-  Map as MapLibreMap, setWorkerUrl, type AddLayerObject, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
+  Map as MapLibreMap, NavigationControl, setWorkerUrl, type AddLayerObject, type ExpressionSpecification,
+  type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { RouteStopStyle } from "@georgia-transit/shared";
@@ -97,6 +98,18 @@ function normalizedBearing(degrees: number) {
   return ((degrees % 360) + 360) % 360;
 }
 
+function vehicleBadgeImage(cameraBearing: number): ExpressionSpecification {
+  const screenRotation: ExpressionSpecification = ["%", ["+", ["get", "rotation"], 360 - normalizedBearing(cameraBearing)], 360];
+  return ["case", ["==", ["get", "rotation"], null], ["get", "image"],
+    ["all", [">", screenRotation, 90], ["<", screenRotation, 270]],
+    ["concat", ["get", "image"], flippedSuffix], ["get", "image"]];
+}
+
+function vehicleBadgeRotation(cameraBearing: number): ExpressionSpecification {
+  // Vehicles without a known heading keep their neutral badge level with the screen.
+  return ["coalesce", ["get", "rotation"], cameraBearing];
+}
+
 function vehicleData(layer: VehicleLayer, imageIds: Map<string, string>) {
   const vehicles = layer.vehicles
     .filter((vehicle) => Number.isFinite(vehicle.latitude) && Number.isFinite(vehicle.longitude))
@@ -117,7 +130,7 @@ function vehicleData(layer: VehicleLayer, imageIds: Map<string, string>) {
           image: (imageIds.get(style.key) ?? overflowBadgeId) + (vehicle.bearing == null ? neutralSuffix : ""),
           color: style.color,
           attention: attention.has(vehicle.id),
-          rotation: vehicle.bearing == null ? 0 : normalizedBearing(vehicle.bearing - eastwardArtworkBearing),
+          rotation: vehicle.bearing == null ? null : normalizedBearing(vehicle.bearing - eastwardArtworkBearing),
           opacity: vehicle.stale ? staleVehicleOpacity : 1,
         },
         geometry: { type: "Point" as const, coordinates: [vehicle.longitude, vehicle.latitude] },
@@ -234,14 +247,14 @@ export function createTransitMap(
     zoom: camera.zoom,
     maxZoom: 20,
     attributionControl: { compact: false },
+    locale: { "NavigationControl.ResetBearing": copy.resetBearing },
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,
     renderWorldCopies: false,
     transformRequest: mapAssetRequest,
   });
-  // Rotation would also need the camera bearing in the flipped-label rule and a compass to reset it.
-  map.touchZoomRotate.disableRotation();
+  map.addControl(new NavigationControl({ showZoom: false }), "top-right");
   map.keyboard.disableRotation();
   let cameraRevision = camera.revision;
   let zoomTotal = initial.zoomStep?.totalDelta ?? 0;
@@ -449,12 +462,8 @@ export function createTransitMap(
         type: "symbol",
         source: vehicleSourceId,
         layout: {
-          // Rotation is disabled, so a badge rotated past vertical would otherwise show its label upside down.
-          "icon-image": ["case",
-            ["all", [">", ["get", "rotation"], 90], ["<", ["get", "rotation"], 270]],
-            ["concat", ["get", "image"], flippedSuffix],
-            ["get", "image"]],
-          "icon-rotate": ["get", "rotation"],
+          "icon-image": vehicleBadgeImage(map.getBearing()),
+          "icon-rotate": vehicleBadgeRotation(map.getBearing()),
           "icon-rotation-alignment": "map",
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
@@ -500,6 +509,15 @@ export function createTransitMap(
   }
   reducedMotion.addEventListener("change", refreshAttention);
   const planner = createPlannerMap(map, addLayerInOrder, actions, copy, reducedMotion);
+
+  // Layout changes reprocess symbols. Flip route numbers once the gesture settles.
+  map.on("rotateend", () => {
+    if (map.getLayer(vehicleLayerId)) {
+      const bearing = map.getBearing();
+      map.setLayoutProperty(vehicleLayerId, "icon-image", vehicleBadgeImage(bearing));
+      map.setLayoutProperty(vehicleLayerId, "icon-rotate", vehicleBadgeRotation(bearing));
+    }
+  });
 
   map.on("style.load", () => {
     remoteStyleLoading = false;

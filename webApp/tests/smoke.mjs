@@ -54,7 +54,7 @@ try {
   await send('Runtime.enable');
   await send('Fetch.enable', { patterns: [{ urlPattern: 'https://*/*' }, { urlPattern: 'http://*/*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
   const navigation = await send('Page.navigate', { url: `${origin}/` });
   assert.equal(navigation.errorText, undefined, navigation.errorText);
 
@@ -289,6 +289,27 @@ try {
   await waitFor('Tile source attribution is visible', tileAttribution);
   await waitFor('The map displays the credit for a city with public attribution', visible(`.map-credits ${cityCredit}`));
   await waitFor('Nearby stops load as map pins only', async () => Boolean(await stopPinPoint()) && await evaluate(`${panelCollapsed} && !${visible(testId('map-content-status'))}`));
+  function mapCenter() {
+    return evaluate(`(() => {
+      const rect = document.querySelector('.maplibregl-canvas').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+  }
+  const twistCenter = await mapCenter();
+  for (let degrees = 0; degrees <= 60; degrees += 10) {
+    const radians = degrees * Math.PI / 180;
+    const touchPoints = [-1, 1].map((side, id) => ({
+      id, x: twistCenter.x + side * 60 * Math.cos(radians), y: twistCenter.y + side * 60 * Math.sin(radians),
+    }));
+    await send('Input.dispatchTouchEvent', { type: degrees ? 'touchMove' : 'touchStart', touchPoints });
+  }
+  await delay(200);
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const compass = '.maplibregl-ctrl-compass';
+  const compassCosine = `new DOMMatrix(getComputedStyle(document.querySelector('${compass} .maplibregl-ctrl-icon')).transform).a`;
+  await waitFor('A two-finger twist rotates the map', `${compassCosine} < 0.9`);
+  await tap(compass);
+  await waitFor('Tapping the compass restores north', `${compassCosine} > 0.9999`);
   await tapAt(await stopPinPoint());
   await waitFor('ETA panel shows BFF arrival', etaVisible);
   const stopOpenEvents = () => analyticsRequests.filter((event) => event.stopOpening);
@@ -316,10 +337,6 @@ try {
   await waitFor('In-app close collapses the panel back to the map', `!${arrivalsPanel} && ${panelCollapsed}`);
   let pinPoint;
   await waitFor('The stop pin settles after the ETA camera move', async () => Boolean(pinPoint = await stopPinPoint()));
-  const mapCenter = () => evaluate(`(() => {
-    const bounds = document.querySelector('.maplibregl-canvas').getBoundingClientRect();
-    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  })()`);
   const beforeSelection = await mapCenter();
 
   await tap(testId('open-routes'));
