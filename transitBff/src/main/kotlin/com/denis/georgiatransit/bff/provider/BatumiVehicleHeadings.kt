@@ -43,17 +43,17 @@ internal class BatumiVehicleHeadings {
         return Track(point, time, status, travelBearing(previous.anchor, point))
     }
 
-    private fun travelBearing(from: GeoPoint, to: GeoPoint): Double {
-        val lat1 = Math.toRadians(from.latitude)
-        val lat2 = Math.toRadians(to.latitude)
-        val deltaLon = Math.toRadians(to.longitude - from.longitude)
-        val east = sin(deltaLon) * cos(lat2)
-        val north = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(deltaLon)
-        return (Math.toDegrees(atan2(east, north)) + 360.0) % 360.0
-    }
-
     private companion object {
         const val MinimumMovementMeters = 8.0
         const val MaximumMetersPerSecond = 25.0
     }
+}
+
+internal fun travelBearing(from: GeoPoint, to: GeoPoint): Double {
+    val lat1 = Math.toRadians(from.latitude)
+    val lat2 = Math.toRadians(to.latitude)
+    val deltaLon = Math.toRadians(to.longitude - from.longitude)
+    val east = sin(deltaLon) * cos(lat2)
+    val north = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(deltaLon)
+    return (Math.toDegrees(atan2(east, north)) + 360.0) % 360.0
 }

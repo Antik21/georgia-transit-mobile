@@ -25,10 +25,18 @@ the live bus `Status` inside the provider boundary and project its GPS point onl
 segments whose endpoints have that status. The published route shape remains an independent
 150-metre GPS corridor check.
 
-GPS determines position only. ETA uses the route's stable moving-speed profile, with a 25.1 km/h
+The boards and live journey planner check the local forward stop-chain heading against observed GPS
+movement. An angular disagreement of at least 120 degrees excludes that segment. A compatible
+same-status segment may resolve neighboring lanes within 20 metres of the closest match. Without a
+heading, a fix more than 40 metres from the matched segment is inconclusive when an opposing branch
+is comparably close. Both cases retain the map position. A direction conflict removes an earlier ETA
+immediately, bypassing the single missing-snapshot grace period.
+
+ETA uses the route's stable moving-speed profile, with a 25.1 km/h
 fallback for unknown routes, plus 40 seconds for every intermediate stop. The target stop is not a
 dwell stop. A bus up to 150 metres beyond the target is treated as arriving now; only a target more
-than 150 metres behind wraps to the next circuit. Passenger ETA is rounded to a whole minute with a
+than 150 metres behind can wrap to the next circuit. With observed movement on a non-circular line,
+only upcoming stops on the current pass are eligible. A subsequent return trip requires new evidence. Passenger ETA is rounded to a whole minute with a
 minimum of one minute.
 
 The optional normalized `vehicleId` is included in an arrival so a client can associate a prediction
@@ -37,7 +45,7 @@ one-generation candidate continuity rule before atomically publishing the route 
 
 ## Consequences
 
-- ETA is available from the first valid city snapshot; there is no movement-sample warm-up.
+- ETA is available from the first unambiguous city snapshot; there is no movement-sample warm-up.
 - A bus dwelling at a stop remains a valid arrival candidate.
 - Parallel or crossing route branches no longer override the bus's upstream route part.
 - Dwell cost is explicit and testable rather than hidden in a short GPS-derived speed window.
