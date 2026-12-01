@@ -407,10 +407,6 @@ class MapViewModel(
         requireVisibleMarker: Boolean,
     ) = intent {
         val city = currentCity ?: return@intent
-        if (requireVisibleMarker) stopSelection.groupTap(stopId, sourceRevision, state.renderState)?.let { command ->
-            reduce { state.copy(renderState = state.renderState?.copy(camera = command)) }
-            return@intent
-        }
         val stop = stopProjector().stopSnapshot(stopId)
         if (!stopSelection.select(stop, sourceRevision, requireVisibleMarker,
                 state.renderState?.stops, city, lastViewport?.zoom)) return@intent

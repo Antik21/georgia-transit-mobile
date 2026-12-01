@@ -79,7 +79,7 @@ const demoCity = {
   id: fixtureCityId,
   name: localized('Demo City'),
   center: position,
-  defaultZoom: 15,
+  defaultZoom: 16,
   capabilities: {
     routes: true,
     stops: true,
@@ -95,6 +95,7 @@ const demoCity = {
 
 const batumiCity = {
   ...demoCity,
+  defaultZoom: 15,
   id: otherCityId,
   name: localized('Batumi'),
   center: { latitude: 41.6500, longitude: 41.6390 },
@@ -175,8 +176,10 @@ function mapStyle() {
   };
 }
 
+const blueRouteOffsets = [[0.0012, -0.0027], [0.0010, 0], [0.0018, 0.0029]];
+
 function routeShape(offset, center = position) {
-  const points = [[0.0012, -0.0027], [0.0010, 0], [0.0018, 0.0029]]
+  const points = blueRouteOffsets
     .map(([latitude, longitude]) => [center.latitude + latitude + offset, center.longitude + longitude]);
   return { format: 'encoded_polyline', precision: 5, value: encodePolyline(points), updatedAt: '2030-01-01T00:00:00Z' };
 }
@@ -264,13 +267,20 @@ function journeyPlan({ from, to }) {
 }
 
 function vehicles(routeId) {
+  // Keep both GPS samples on the rendered street and inside the viewport at zoom 16.
+  // The smoke test measures progress along the street from the headlights in each frame.
+  const [, from, to] = blueRouteOffsets;
+  const fraction = fixtureControl.vehicleAdvanced ? 0.5 : 0.2;
   const observedAt = new Date().toISOString();
   return {
     items: routeId !== fixtureRouteId ? [] : [{
       id: 'demo:fixture:vehicle:blue-01',
       routeId: fixtureRouteId,
       directionId: blueDirection.id,
-      position: { latitude: position.latitude + 0.0004, longitude: position.longitude + (fixtureControl.vehicleAdvanced ? 0.0024 : 0.0012) },
+      position: {
+        latitude: position.latitude + from[0] + (to[0] - from[0]) * fraction,
+        longitude: position.longitude + from[1] + (to[1] - from[1]) * fraction,
+      },
       bearing: 62,
       observedAt,
       ageSeconds: 0,

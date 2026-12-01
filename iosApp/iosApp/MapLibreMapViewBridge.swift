@@ -187,7 +187,7 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private func isBffStyleURL(_ url: URL) -> Bool {
         guard url.user == nil, url.password == nil, url.fragment == nil,
               url.path == "/v1/map/style.json",
-              url.query.map({ ["lang=ka", "lang=ru", "lang=en"].contains($0) }) ?? true else { return false }
+              url.query.map({ ["lang=ka", "lang=ru", "lang=en", "lang=th"].contains($0) }) ?? true else { return false }
         if url.scheme == "https" { return url.host != nil }
 #if SANDBOX
         return url.scheme == "http" && url.host.map(isPrivateSandboxHost) == true
@@ -333,11 +333,20 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
         style.addLayer(accuracyStrokeLayer)
 
         let stopsLayer = MLNCircleStyleLayer(identifier: Self.stopsLayerID, source: stopsSource)
+        stopsLayer.predicate = NSPredicate(format: "%K == %@", Self.featureKindProperty, Self.clusterFeatureKind)
         stopsLayer.circleColor = NSExpression(forKeyPath: Self.markerColorProperty)
         stopsLayer.circleRadius = NSExpression(forKeyPath: Self.markerRadiusProperty)
         stopsLayer.circleStrokeColor = NSExpression(forKeyPath: Self.markerStrokeColorProperty)
         stopsLayer.circleStrokeWidth = NSExpression(forKeyPath: Self.markerStrokeWidthProperty)
         style.addLayer(stopsLayer)
+        let dots = MLNCircleStyleLayer(identifier: Self.routeDotsLayerID, source: stopsSource)
+        dots.predicate = NSPredicate(format: "%K == %@", Self.featureKindProperty, Self.routeDotKind)
+        dots.maximumZoomLevel = Float(RouteStopStyle.shared.pinMinZoom)
+        dots.circleColor = NSExpression(forConstantValue: UIColor.white)
+        dots.circleRadius = NSExpression(forConstantValue: RouteStopStyle.shared.dotRadius)
+        dots.circleStrokeColor = NSExpression(forKeyPath: Self.routeColorProperty)
+        dots.circleStrokeWidth = NSExpression(forConstantValue: RouteStopStyle.shared.dotStrokeWidth)
+        style.addLayer(dots)
         style.addLayer(stopPinLayer(source: stopsSource))
 
         let vehiclesLayer = MLNSymbolStyleLayer(identifier: Self.vehiclesLayerID, source: vehiclesSource)
@@ -596,9 +605,9 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
             .enumerated()
             .filter { $0.offset < Self.maximumStopMarkers || $0.element.isSelected }
             .map(\.element)
-            .map { marker in
+            .flatMap { marker -> [[String: Any]] in
                 let pin = marker.pinArtwork.imageId
-                return feature(
+                let stop = feature(
                     id: marker.stableId,
                     coordinates: [marker.position.longitude, marker.position.latitude],
                     properties: [
@@ -609,12 +618,19 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                         Self.stopPinProperty: pin,
                         Self.stopPinScaleProperty: marker.pinScale,
                         Self.stopPinSelectedProperty: marker.isSelected,
-                        Self.markerColorProperty: Self.transparentStopColor,
-                        Self.markerRadiusProperty: marker.routeHighlight.markerRadius,
-                        Self.markerStrokeColorProperty: Self.transparentStopColor,
-                        Self.markerStrokeWidthProperty: marker.routeHighlight.markerStrokeWidth,
                     ]
                 )
+                guard let dot = marker.routeDot else { return [stop] }
+                return [stop, feature(
+                    id: marker.stableId,
+                    coordinates: [dot.position.longitude, dot.position.latitude],
+                    properties: [
+                        Self.featureIDProperty: marker.stableId,
+                        Self.featureKindProperty: Self.routeDotKind,
+                        Self.sourceRevisionProperty: String(sourceRevision),
+                        Self.routeColorProperty: mapColor(dot.colorArgb),
+                    ]
+                )]
             }
     }
 
@@ -650,6 +666,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
             in: pinHitRect, layerID: Self.selectedStopPinLayerID, kind: Self.stopFeatureKind
         ) ?? entityFeature(
             in: pinHitRect, layerID: Self.stopPinLayerID(sourceID: Self.stopsSourceID), kind: Self.stopFeatureKind
+        ) ?? entityFeature(
+            in: pinHitRect, layerID: Self.routeDotsLayerID, kind: Self.routeDotKind
         )
         if let stop = visibleStop {
             _ = onMapEvent(MapPlatformEventStopTapped(stopId: stop.id, sourceRevision: stop.sourceRevision))
@@ -742,6 +760,7 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
 
     private func stopPinLayer(source: MLNShapeSource, identifier: String? = nil) -> MLNSymbolStyleLayer {
         let layer = MLNSymbolStyleLayer(identifier: identifier ?? Self.stopPinLayerID(sourceID: source.identifier), source: source)
+        layer.minimumZoomLevel = Float(RouteStopStyle.shared.pinMinZoom)
         layer.iconImageName = NSExpression(forKeyPath: Self.stopPinProperty)
         layer.iconScale = NSExpression(forKeyPath: Self.stopPinScaleProperty)
         layer.iconAnchor = NSExpression(forConstantValue: "bottom")
@@ -841,6 +860,7 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
         badgeImageNames.keys.filter { !retainedStyles.contains($0) }.forEach { badgeStyle in
             if let imageName = badgeImageNames.removeValue(forKey: badgeStyle) {
                 style.removeImage(forName: imageName)
+                style.removeImage(forName: imageName + Self.neutralBadgeSuffix)
             }
         }
         renderInput.styles.forEach { badgeStyle in
@@ -848,10 +868,13 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
             nextBadgeImageIndex += 1
             let imageName = "gt-vehicle-badge-\(nextBadgeImageIndex)"
             style.setImage(badgeStyle.image(), forName: imageName)
+            style.setImage(badgeStyle.image(directional: false), forName: imageName + Self.neutralBadgeSuffix)
             badgeImageNames[badgeStyle] = imageName
         }
         if renderInput.needsOverflow && style.image(forName: Self.overflowBadgeImageName) == nil {
-            style.setImage(VehicleBadgeStyle(label: "?", backgroundArgb: 0xFF455A64, textArgb: 0xFFFFFFFF, stale: false).image(), forName: Self.overflowBadgeImageName)
+            let badge = VehicleBadgeStyle(label: "?", backgroundArgb: 0xFF455A64, textArgb: 0xFFFFFFFF, stale: false)
+            style.setImage(badge.image(), forName: Self.overflowBadgeImageName)
+            style.setImage(badge.image(directional: false), forName: Self.overflowBadgeImageName + Self.neutralBadgeSuffix)
         }
     }
 
@@ -964,7 +987,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                     Self.featureIDProperty: marker.stableId,
                     Self.featureKindProperty: Self.vehicleFeatureKind,
                     Self.sourceRevisionProperty: String(sourceRevision),
-                    Self.vehicleBadgeImageProperty: badgeImageNames[badgeStyle(marker)] ?? Self.overflowBadgeImageName,
+                    Self.vehicleBadgeImageProperty: (badgeImageNames[badgeStyle(marker)] ?? Self.overflowBadgeImageName)
+                        + (marker.bearingDegrees == nil ? Self.neutralBadgeSuffix : ""),
                     Self.vehicleOpacityProperty: marker.isStale ? Self.staleVehicleOpacity : 1.0,
                     Self.positionKindProperty: marker.positionKind.name,
                 ]
@@ -1126,8 +1150,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                     isSelected: $0.isSelected,
                     pinImageId: $0.pinArtwork.imageId,
                     pinScale: $0.pinScale,
-                    radius: $0.routeHighlight.markerRadius,
-                    strokeWidth: $0.routeHighlight.markerStrokeWidth,
+                    dotPosition: $0.routeDot.map { RenderCoordinate($0.position) },
+                    dotColor: $0.routeDot?.colorArgb,
                     count: nil
                 )
             }
@@ -1144,8 +1168,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
                     isSelected: false,
                     pinImageId: "",
                     pinScale: 0,
-                    radius: 0,
-                    strokeWidth: 0,
+                    dotPosition: nil,
+                    dotColor: nil,
                     count: $0.stopCount
                 )
             }
@@ -1188,6 +1212,8 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private static let emphasizedPolylinesSourceID = "gt-emphasized-polylines-source"
     private static let userLocationSourceID = "gt-user-location-source"
     private static let userAccuracySourceID = "gt-user-accuracy-source"
+    private static let routeDotsLayerID = "gt-route-stop-dots"
+    private static let routeDotKind = "routeStopDot"
     private static let stopsLayerID = "gt-stops-layer"
     private static let selectedStopPinLayerID = "gt-selected-stop-pins"
     private static let vehiclesLayerID = "gt-vehicles-layer"
@@ -1209,7 +1235,6 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private static let featureKindProperty = "featureKind"
     private static let sourceRevisionProperty = "sourceRevision"
     private static let accessibilityLabelProperty = "accessibilityLabel"
-    private static let transparentStopColor = "rgba(0,0,0,0)"
     private static let stopPinProperty = "stopPin"
     private static let stopPinScaleProperty = "stopPinScale"
     private static let stopPinSelectedProperty = "stopPinSelected"
@@ -1228,6 +1253,7 @@ private final class LocalMapLibreView: UIView, MLNMapViewDelegate {
     private static let maximumStopMarkers = 1_000
     private static let maximumVehicleMarkers = 2_000
     private static let maximumVehicleBadgeImages = 256
+    private static let neutralBadgeSuffix = "-neutral"
     private static let defaultVehicleBearing = 0.0
     private static let maximumAttentionMarkers = 32
     private static let maximumPolylines = 256
@@ -1270,8 +1296,8 @@ private struct StopRenderInput: Equatable {
     let isSelected: Bool
     let pinImageId: String
     let pinScale: Float
-    let radius: Double
-    let strokeWidth: Double
+    let dotPosition: RenderCoordinate?
+    let dotColor: Int64?
     let count: Int32?
 }
 
@@ -1298,7 +1324,7 @@ private struct VehicleBadgeStyle: Hashable {
         "\(label)|\(backgroundArgb)|\(textArgb)|\(stale)"
     }
 
-    func image() -> UIImage {
+    func image(directional: Bool = true) -> UIImage {
         var font = UIFont.boldSystemFont(ofSize: 28)
         let maximumTextWidth: CGFloat = 48
         let initialTextWidth = (label as NSString).size(withAttributes: [.font: font]).width
@@ -1331,12 +1357,14 @@ private struct VehicleBadgeStyle: Hashable {
             border.lineWidth = 3
             border.stroke()
 
-            UIColor(red: 0.15, green: 0.20, blue: 0.25, alpha: 0.70).setFill()
-            UIBezierPath(roundedRect: CGRect(x: 34, y: 20, width: 44, height: 16), cornerRadius: 4).fill()
-            UIBezierPath(roundedRect: CGRect(x: 34, y: 82, width: 44, height: 9), cornerRadius: 4).fill()
-            UIColor(red: 1, green: 0.88, blue: 0.51, alpha: 1).setFill()
-            UIBezierPath(ovalIn: CGRect(x: 33.5, y: 13.5, width: 5, height: 5)).fill()
-            UIBezierPath(ovalIn: CGRect(x: 73.5, y: 13.5, width: 5, height: 5)).fill()
+            if directional {
+                UIColor(red: 0.15, green: 0.20, blue: 0.25, alpha: 0.70).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 34, y: 20, width: 44, height: 16), cornerRadius: 4).fill()
+                UIBezierPath(roundedRect: CGRect(x: 34, y: 82, width: 44, height: 9), cornerRadius: 4).fill()
+                UIColor(red: 1, green: 0.88, blue: 0.51, alpha: 1).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 33.5, y: 13.5, width: 5, height: 5)).fill()
+                UIBezierPath(ovalIn: CGRect(x: 73.5, y: 13.5, width: 5, height: 5)).fill()
+            }
 
             let textRect = CGRect(
                 x: 0,

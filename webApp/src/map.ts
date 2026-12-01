@@ -2,6 +2,7 @@ import {
   Map as MapLibreMap, setWorkerUrl, type AddLayerObject, type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { RouteStopStyle } from "@georgia-transit/shared";
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline";
 import type { MapState, MapStopLayer, MapStopPin, PlannerPoint, PlannerState, VehicleLayer } from "./contracts";
 import type { getCopy } from "./copy";
@@ -24,9 +25,12 @@ const vehicleSourceId = "transit-vehicles";
 const vehicleLayerId = "transit-vehicles";
 const attentionLayerId = "transit-vehicle-attention";
 const flippedSuffix = "-flipped";
+const neutralSuffix = "-neutral";
 const overflowBadgeId = "transit-vehicle-badge-overflow";
+const stopStyle = RouteStopStyle.getInstance();
 const stopSourceId = "transit-stops";
 const selectedStopSourceId = "transit-selected-stop";
+const routeDotLayerId = "transit-route-stop-dots";
 const stopLayerId = "transit-stop-pins";
 const clusterLayerId = "transit-stop-clusters";
 const selectedStopLayerId = "transit-selected-stop-pin";
@@ -50,7 +54,7 @@ const localStyle: StyleSpecification = {
 const layerOrder = [
   "transit-route-lines-base", "transit-route-lines-emphasized", ...plannerLineLayerIds,
   "transit-user-accuracy-fill", "transit-user-accuracy-line",
-  clusterLayerId, stopLayerId, attentionLayerId, vehicleLayerId, selectedStopLayerId,
+  clusterLayerId, routeDotLayerId, stopLayerId, attentionLayerId, vehicleLayerId, selectedStopLayerId,
   "transit-user-location", plannerPointLayerId,
 ];
 
@@ -78,7 +82,7 @@ const mapStylePath = "/v1/map/style.json";
 
 function mapAssetRequest(rawUrl: string) {
   const url = new URL(rawUrl, window.location.origin);
-  const isStyle = url.pathname === mapStylePath && /^(|\?lang=(ka|ru|en))$/.test(url.search);
+  const isStyle = url.pathname === mapStylePath && /^(|\?lang=(ka|ru|en|th))$/.test(url.search);
   const isAsset = !url.search && (
     /^\/v1\/map\/vector\/\d+\/\d+\/\d+\.pbf$/.test(url.pathname) ||
     /^\/v1\/map\/fonts\/Noto%20Sans%20Regular\/\d+-\d+\.pbf$/.test(url.pathname)
@@ -110,7 +114,7 @@ function vehicleData(layer: VehicleLayer, imageIds: Map<string, string>) {
         properties: {
           id: vehicle.id,
           revision: layer.revision,
-          image: imageIds.get(style.key) ?? overflowBadgeId,
+          image: (imageIds.get(style.key) ?? overflowBadgeId) + (vehicle.bearing == null ? neutralSuffix : ""),
           color: style.color,
           attention: attention.has(vehicle.id),
           rotation: vehicle.bearing == null ? 0 : normalizedBearing(vehicle.bearing - eastwardArtworkBearing),
@@ -189,6 +193,9 @@ function stopData(layer: MapStopLayer | null | undefined) {
   const pin = (stop: MapStopPin) => stopFeature(stop.id, layer!.revision, stop.longitude, stop.latitude,
     { kind: "stop", image: stop.pin.imageId, scale: stop.scale, label: stop.label });
   const ordinary = order.ordinary.map(pin);
+  const dots = [...order.ordinary, ...order.selected].flatMap(({ id, routeDot }) => routeDot
+    ? [stopFeature(id, layer!.revision, routeDot.longitude, routeDot.latitude, { kind: "routeDot", color: routeDot.color })]
+    : []);
   const clusters = (layer?.clusters ?? [])
     .filter((cluster) => cluster.id && cluster.count > 1 && isMapCoordinate(cluster.latitude, cluster.longitude))
     .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, maxStopMarkers)
@@ -196,7 +203,7 @@ function stopData(layer: MapStopLayer | null | undefined) {
       { kind: "cluster", label: cluster.label }));
   const selected = order.selected.map(pin);
   return {
-    ordinary: { type: "FeatureCollection" as const, features: [...ordinary, ...clusters] },
+    ordinary: { type: "FeatureCollection" as const, features: [...ordinary, ...clusters, ...dots] },
     selected: { type: "FeatureCollection" as const, features: selected },
   };
 }
@@ -339,6 +346,7 @@ export function createTransitMap(
       id,
       type: "symbol",
       source,
+      minzoom: stopStyle.pinMinZoom,
       filter: ["==", ["get", "kind"], "stop"],
       layout: {
         "icon-image": ["get", "image"],
@@ -370,6 +378,12 @@ export function createTransitMap(
         id: clusterLayerId, type: "circle", source: stopSourceId, filter: ["==", ["get", "kind"], "cluster"],
         paint: { "circle-color": "#264653", "circle-radius": 12, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
       });
+      addLayerInOrder({
+        id: routeDotLayerId, type: "circle", source: stopSourceId, maxzoom: stopStyle.pinMinZoom,
+        filter: ["==", ["get", "kind"], "routeDot"],
+        paint: { "circle-color": "#ffffff", "circle-radius": stopStyle.dotRadius,
+          "circle-stroke-color": ["get", "color"], "circle-stroke-width": stopStyle.dotStrokeWidth },
+      });
       addLayerInOrder(pinLayer(stopLayerId, stopSourceId));
       addLayerInOrder(pinLayer(selectedStopLayerId, selectedStopSourceId));
     }
@@ -378,10 +392,10 @@ export function createTransitMap(
 
   function addBadgeImages(id: string, style: VehicleBadgeStyle) {
     const pixelRatio = window.devicePixelRatio || 1;
-    for (const flipped of [false, true]) {
-      const image = drawVehicleBadge(style, pixelRatio, textScale, flipped);
+    for (const suffix of ["", flippedSuffix, neutralSuffix]) {
+      const image = drawVehicleBadge(style, pixelRatio, textScale, suffix === flippedSuffix, suffix !== neutralSuffix);
       // Badges are drawn at the native adapters' size and shown at the same 1/1.5 scale.
-      map.addImage(flipped ? id + flippedSuffix : id, image, { pixelRatio: pixelRatio * 1.5 });
+      map.addImage(id + suffix, image, { pixelRatio: pixelRatio * 1.5 });
     }
   }
 
@@ -395,6 +409,7 @@ export function createTransitMap(
       if (styles.has(key)) continue;
       map.removeImage(id);
       map.removeImage(id + flippedSuffix);
+      map.removeImage(id + neutralSuffix);
       badgeImageIds.delete(key);
     }
     for (const [key, style] of styles) {
@@ -513,8 +528,17 @@ export function createTransitMap(
     const layer = renderedStops;
     if (!layer) return undefined;
     const { x, y } = event.point;
+    const compact = map.getZoom() < stopStyle.pinMinZoom;
     const { ordinary, selected } = stopHitOrder(layer);
     for (const stop of [...selected, ...ordinary]) {
+      if (compact) {
+        if (!stop.routeDot) continue;
+        const center = map.project([stop.routeDot.longitude, stop.routeDot.latitude]);
+        if (Math.hypot(x - center.x, y - center.y) <= stopStyle.dotRadius + stopStyle.dotStrokeWidth) {
+          return { id: stop.id, revision: layer.revision };
+        }
+        continue;
+      }
       const anchor = map.project([stop.longitude, stop.latitude]);
       const halfWidth = stop.pin.width * stop.scale / 2;
       if (Math.abs(x - anchor.x) <= halfWidth && y <= anchor.y && y >= anchor.y - stop.pin.height * stop.scale) {
@@ -586,7 +610,7 @@ export function createTransitMap(
     actions.setUnavailable(true);
   });
   map.on("webglcontextrestored", () => actions.setUnavailable(false));
-  // Programmatic moves are reported too, as on mobile: a group tap zooms in and the ViewModel must see the new zoom.
+  // Report programmatic camera moves as well as gestures so the ViewModel tracks the visible viewport.
   let singleFingerTap = false;
   map.on("touchstart", ({ originalEvent }) => {
     singleFingerTap = originalEvent.touches.length === 1;
@@ -670,7 +694,7 @@ export function createTransitMap(
   function rebuildBadges() {
     if (!styleReady) return;
     for (const id of [...badgeImageIds.values(), overflowBadgeId]) {
-      for (const imageId of [id, id + flippedSuffix]) if (map.hasImage(imageId)) map.removeImage(imageId);
+      for (const imageId of [id, id + flippedSuffix, id + neutralSuffix]) if (map.hasImage(imageId)) map.removeImage(imageId);
     }
     badgeImageIds.clear();
     renderedBadgeRevision = undefined;

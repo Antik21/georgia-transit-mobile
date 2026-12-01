@@ -32,7 +32,7 @@ internal fun stopPinLayer(sourceId: String, layerId: String = stopPinLayerId(sou
         iconSize(Expression.get(STOP_PIN_SCALE_PROPERTY)),
         iconAllowOverlap(true),
         iconIgnorePlacement(true),
-    )
+    ).apply { minZoom = RouteStopStyle.pinMinZoom.toFloat() }
 
 internal class StopPinImages {
     private val imageIds = mutableSetOf<String>()

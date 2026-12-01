@@ -377,6 +377,30 @@ try {
   await waitFor('The stop panel marks the selected route chip', `document.querySelector('${testId('stop-route-chip')}')?.dataset.selected === 'true'`);
   await tap(testId('dismiss-arrivals'));
   await waitFor('ETA closes back to the map with the route selected', `!${arrivalsPanel} && ${panelCollapsed}`);
+  await tap(testId('zoom-out'));
+  // Wait for the 250 ms camera animation before sampling a tap position.
+  await delay(400);
+  let routeDot;
+  await waitFor('Zooming out draws a white stop with a route-coloured rim', async () => {
+    routeDot = await analyzeMap(`
+      const rim = ${JSON.stringify(fixtureRouteColor)};
+      const isColor = (x, y, color) => color.every((value, i) =>
+        Math.abs(pixels[(y * width + x) * 4 + i] - value) <= 3);
+      const offset = Math.round(5 * scale);
+      for (let y = offset; y < canvas.height - offset; y++) {
+        // The fixture stop projects onto the route at the centre longitude. Exclude the bus badge.
+        for (let x = Math.floor(width / 2 - 10 * scale); x <= width / 2 + 10 * scale; x++) {
+          if (isColor(x, y, [255, 255, 255]) && isColor(x - offset, y, rim) && isColor(x + offset, y, rim)
+              && isColor(x, y - offset, rim) && isColor(x, y + offset, rim)) return toPage(x, y);
+        }
+      }
+      return null;`);
+    return Boolean(routeDot);
+  });
+  await tapAt(routeDot);
+  await waitFor('Tapping the compact stop opens the same arrival', etaVisible);
+  await tap(testId('dismiss-arrivals'));
+  await tap(testId('zoom-in'));
   await waitFor('The live vehicle badge draws on the MapLibre canvas', () => mapContainsColor(vehicleHeadlightColor, 6));
   const vehicleSummary = `(document.querySelector('${testId('vehicle-summary')}')?.textContent ?? '')`;
   await waitFor('Screen readers get the live vehicle count per route', `${vehicleSummary}.includes('D1: 1, live')`);

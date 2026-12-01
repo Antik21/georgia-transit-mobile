@@ -62,8 +62,8 @@ private fun ordinaryStopFeatures(renderState: MapRenderState): FeatureCollection
             // Common metadata declares route-highlight priority; preserve it before the renderer cap.
             .sortedWith(compareBy<MapStopMarker> { !it.routeHighlight.isHighlighted }.thenBy { it.id.value })
             .filterIndexed { index, marker -> index < MAX_STOP_MARKERS || marker.isSelected }
-            .map { marker ->
-                Feature.fromGeometry(marker.position.asMapPoint()).also { feature ->
+            .flatMap { marker ->
+                val pin = Feature.fromGeometry(marker.position.asMapPoint()).also { feature ->
                     feature.addStringProperty(FEATURE_ID_PROPERTY, marker.id.value)
                     feature.addStringProperty(FEATURE_KIND_PROPERTY, FEATURE_KIND_STOP)
                     feature.addStringProperty(SOURCE_REVISION_PROPERTY, renderState.stopSourceRevision.toString())
@@ -71,11 +71,16 @@ private fun ordinaryStopFeatures(renderState: MapRenderState): FeatureCollection
                     feature.addStringProperty(STOP_PIN_PROPERTY, marker.pinArtwork.imageId)
                     feature.addNumberProperty(STOP_PIN_SCALE_PROPERTY, marker.pinScale)
                     feature.addBooleanProperty(STOP_PIN_SELECTED_PROPERTY, marker.isSelected)
-                    feature.addStringProperty(MARKER_COLOR_PROPERTY, TRANSPARENT_STOP_COLOR)
-                    feature.addNumberProperty(MARKER_RADIUS_PROPERTY, marker.routeHighlight.markerRadius)
-                    feature.addStringProperty(MARKER_STROKE_COLOR_PROPERTY, TRANSPARENT_STOP_COLOR)
-                    feature.addNumberProperty(MARKER_STROKE_WIDTH_PROPERTY, marker.routeHighlight.markerStrokeWidth)
                 }
+                val dot = marker.routeDot?.let { routeDot ->
+                    Feature.fromGeometry(routeDot.position.asMapPoint()).also { feature ->
+                        feature.addStringProperty(FEATURE_ID_PROPERTY, marker.stableId)
+                        feature.addStringProperty(FEATURE_KIND_PROPERTY, FEATURE_KIND_ROUTE_DOT)
+                        feature.addStringProperty(SOURCE_REVISION_PROPERTY, renderState.stopSourceRevision.toString())
+                        feature.addStringProperty(ROUTE_COLOR_PROPERTY, routeDot.colorArgb.asMapColor())
+                    }
+                }
+                listOfNotNull(pin, dot)
             } +
             renderState.stopClusters.asSequence()
                 .filter { it.stableId.isNotBlank() && it.position.isMapCoordinate() && it.stopCount > 1 }
@@ -143,7 +148,6 @@ private fun Double.safePolylineOpacity(): Double = DEFAULT_POLYLINE_OPACITY
 
 private const val ACCESSIBILITY_LABEL_PROPERTY = "accessibilityLabel"
 private const val CLUSTER_COUNT_PROPERTY = "clusterCount"
-private const val TRANSPARENT_STOP_COLOR = "rgba(0,0,0,0)"
 private const val CLUSTER_COLOR = "#264653"
 private const val CLUSTER_RADIUS = 12
 private const val DEFAULT_STOP_STROKE_COLOR = "#FFFFFF"

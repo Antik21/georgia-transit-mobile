@@ -1,8 +1,8 @@
 # Geo Transit landing page
 
-Geo Transit’s static landing page covers Batumi, Kutaisi and Zugdidi. New visitors see English by
+Geo Transit’s static landing page covers Batumi, Kutaisi, Zugdidi and Borjomi. New visitors see English by
 default. The selector saves the chosen language and opens its shareable page. Existing `?lang=`
-links are supported. Light and dark themes follow the system until changed with the header button.
+links are supported. Available languages are English, Georgian, Russian, Simplified Chinese, French, German and Thai. Light and dark themes follow the system until changed with the header button.
 
 ## Run locally
 
@@ -32,11 +32,13 @@ For local browser tests, intercept this endpoint when using a static preview ser
 
 ## Search indexing
 
-The localized landing and city pages, `robots.txt`, and `sitemap.xml` are generated alongside the
+The localized landing, city, route and privacy pages, `robots.txt`, and `sitemap.xml` are generated alongside the
 English landing page so Render can serve them as static files. City copy lives in
 [`tools/landing-city-copy.mjs`](../tools/landing-city-copy.mjs). After editing page copy or the
 landing HTML, run `node tools/build-landing-seo.mjs` from the repository root with Node.js 22 or
 later. Run it with `--check` to verify the checked-in output.
+
+The Borjomi guide and five route pages use the BFF ordered-stop CSV and localized names. Its route diagram connects stop coordinates in travel order.
 
 ## Screenshots
 
@@ -50,6 +52,7 @@ The city guides also show the Kutaisi timetable on Android and the Zugdidi route
 ## Hosting
 
 Published by the `antik21-georgia-transit-landing` static site in [render.yaml](../render.yaml):
-the `landing/` folder is served as is from `main` (no build step) after the required checks pass,
-and changes under `landing/` or to `render.yaml` trigger a deploy. The default address is
+Render publishes the entire `landing/` folder after CI passes on `main`, including when
+the latest merge only changes other directories. This picks up landing changes from earlier
+merges whose CI runs were cancelled. The default address is
 `https://antik21-georgia-transit-landing.onrender.com`.
