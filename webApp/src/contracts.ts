@@ -103,7 +103,6 @@ export interface MapStopPin {
   readonly selected: boolean;
   readonly highlighted: boolean;
   readonly outsideSelectedRoutes: boolean;
-  readonly representsGroup: boolean;
 }
 
 export interface MapStopCluster {

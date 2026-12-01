@@ -47,7 +47,6 @@ class MapStopPin(
     val selected: Boolean,
     val highlighted: Boolean,
     val outsideSelectedRoutes: Boolean,
-    val representsGroup: Boolean,
 )
 
 @JsExport
@@ -78,7 +77,6 @@ internal fun stopLayerOf(revision: Long, stops: List<MapStopMarker>, clusters: L
                 selected = marker.isSelected,
                 highlighted = marker.routeHighlight.isHighlighted,
                 outsideSelectedRoutes = marker.isOutsideSelectedRoutes,
-                representsGroup = marker.representsGroup,
             )
         }.toTypedArray(),
         clusters = clusters.map {

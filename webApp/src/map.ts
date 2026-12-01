@@ -610,7 +610,7 @@ export function createTransitMap(
     actions.setUnavailable(true);
   });
   map.on("webglcontextrestored", () => actions.setUnavailable(false));
-  // Programmatic moves are reported too, as on mobile: a group tap zooms in and the ViewModel must see the new zoom.
+  // Report programmatic camera moves as well as gestures so the ViewModel tracks the visible viewport.
   let singleFingerTap = false;
   map.on("touchstart", ({ originalEvent }) => {
     singleFingerTap = originalEvent.touches.length === 1;

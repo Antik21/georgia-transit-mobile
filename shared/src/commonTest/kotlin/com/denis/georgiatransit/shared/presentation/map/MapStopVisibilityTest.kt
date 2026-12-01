@@ -49,14 +49,14 @@ class MapStopVisibilityTest {
     }
 
     @Test
-    fun equivalentNearbyRouteStopsShareOnePinBelowZoomFifteen() {
+    fun nearbyRouteStopsKeepTheirOwnIdsAtOverviewAndPinZoom() {
         val first = marker("a", 41.65, 41.6400, highlighted = true)
         val opposite = marker("b", 41.65, 41.6402, highlighted = true)
         val distant = marker("c", 41.65, 41.6407, highlighted = true)
         val input = listOf(opposite, distant, first)
 
-        assertEquals(listOf(first.copy(representsGroup = true), distant), visibleStopMarkers(input, userLocation = null, zoom = 14.99))
-        assertEquals(listOf(first, opposite, distant), visibleStopMarkers(input, userLocation = null, zoom = 15.0))
+        assertEquals(listOf(first, opposite, distant), visibleStopMarkers(input, userLocation = null, zoom = 14.99))
+        assertEquals(listOf(first, opposite, distant), visibleStopMarkers(input, userLocation = null, zoom = RouteStopStyle.pinMinZoom))
     }
 
     @Test

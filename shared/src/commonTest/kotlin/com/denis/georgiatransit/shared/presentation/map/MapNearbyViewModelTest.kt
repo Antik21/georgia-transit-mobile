@@ -211,14 +211,13 @@ class MapNearbyViewModelTest {
     }
 
     @Test
-    fun tappingGroupedStopAnimatesCameraWithoutOpeningAnArrivalsSheet() = runTest {
+    fun tappingEitherNearbyRouteStopOpensItsOwnArrivalsAtOverviewZoom() = runTest {
         val city = city("tbilisi")
         val route = route(city.id, "route-a", "A", 0xFF0057B8)
         val first = stop("a", routeIds = listOf(route.id), position = GeoPoint(41.7, 44.8))
         val opposite = stop("b", routeIds = listOf(route.id), position = GeoPoint(41.7001, 44.8))
         val repository = RecordingRepository().apply {
             routesSnapshot = listOf(route)
-            results += { data(first, opposite) }
             results += { data(first, opposite) }
         }
         val session = RuntimeTransitSession().also {
@@ -231,27 +230,19 @@ class MapNearbyViewModelTest {
             runOnCreate()
             this@runTest.advanceNearby()
             val initial = requireNotNull(viewModel.state.renderState)
-            assertTrue(initial.stops.single().representsGroup)
+            assertEquals(listOf(first.id, opposite.id), initial.stops.map(MapStopMarker::id))
+            for (stop in listOf(first, opposite)) {
+                val revision = requireNotNull(viewModel.state.renderState).stopSourceRevision
+                viewModel.dispatchAction(Action.MapEventReceived(MapPlatformEvent.StopTapped(stop.id, revision)))
+                this@runTest.runCurrent()
 
-            viewModel.dispatchAction(
-                Action.MapEventReceived(MapPlatformEvent.StopTapped(first.id, initial.stopSourceRevision)),
-            )
-            this@runTest.runCurrent()
-
-            val command = requireNotNull(viewModel.state.renderState).camera
-            assertEquals(first.position, command.center)
-            assertEquals(ROUTE_STOP_GROUP_TAP_ZOOM, command.zoom)
-            assertTrue(command.animated)
-            assertNull(viewModel.state.selectedStop)
-            assertNull(viewModel.state.stopArrivalsSheet)
-
-            viewModel.dispatchAction(
-                Action.MapEventReceived(MapPlatformEvent.ViewportSettled(MapViewport(command.center, 1_000, command.zoom))),
-            )
-            this@runTest.advanceNearby()
-            val separate = requireNotNull(viewModel.state.renderState)
-            assertEquals(listOf(first.id, opposite.id), separate.stops.map(MapStopMarker::id))
-            assertTrue(separate.stops.none { it.representsGroup })
+                val command = requireNotNull(viewModel.state.renderState).camera
+                assertEquals(stop.position, command.center)
+                assertEquals(initial.camera.zoom, command.zoom)
+                assertEquals(stop.id, viewModel.state.stopArrivalsSheet?.stopId)
+                viewModel.dispatchAction(Action.StopArrivalsDismissed)
+                this@runTest.runCurrent()
+            }
             cancelAndIgnoreRemainingItems()
         }
     }
