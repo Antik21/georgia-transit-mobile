@@ -6,7 +6,8 @@ WORKDIR /workspace
 
 COPY gradlew gradlew
 COPY gradle gradle
-COPY build.gradle.kts settings.gradle.kts gradle.properties ./
+# The BFF module declares its Kotlin plugins. The root build script also resolves mobile plugins.
+COPY settings.gradle.kts gradle.properties ./
 COPY transitBff/build.gradle.kts transitBff/build.gradle.kts
 COPY transitBff/src transitBff/src
 COPY shared/src/commonMain/kotlin/com/denis/georgiatransit/shared/domain/analytics/schema shared/src/commonMain/kotlin/com/denis/georgiatransit/shared/domain/analytics/schema
