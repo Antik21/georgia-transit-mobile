@@ -1,5 +1,6 @@
 export const policyTranslations = {
   th: {
+    androidInstallSource: "บน Android เราใช้ข้อมูลจาก Google Play เพื่อแจ้ง Amplitude ว่าผู้ใช้ติดตั้งแอปผ่านเว็บไซต์ของเรา พบแอปใน Google Play โดยตรง หรือไม่ทราบแหล่งที่มา",
     skip: "ข้ามไปที่นโยบายความเป็นส่วนตัว",
     back: "กลับไปที่หน้าหลัก",
     title: "นโยบายความเป็นส่วนตัว",
@@ -38,6 +39,7 @@ export const policyTranslations = {
     request: "หากมีคำถามหรือคำร้องขอความเป็นส่วนตัวในการเข้าถึง แก้ไข หรือลบข้อมูล โปรดส่งอีเมลถึงผู้พัฒนาระบบขนส่งจอร์เจีย",
   },
   ru: {
+    androidInstallSource: "На Android мы используем данные Google Play и передаём в Amplitude категорию источника установки. Это может быть наш сайт, органический трафик Google Play или неизвестный источник.",
     skip: "Перейти к политике конфиденциальности",
     back: "На главную",
     title: "Политика конфиденциальности",
@@ -76,6 +78,7 @@ export const policyTranslations = {
     request: "Если у вас есть вопросы о конфиденциальности или вы хотите получить, исправить или удалить свои данные, напишите разработчику Georgia Transit.",
   },
   ka: {
+    androidInstallSource: "Android-ზე Google Play-ის მონაცემებით Amplitude-ს ვუგზავნით ინსტალაციის წყაროს კატეგორიას. წყარო შეიძლება იყოს ჩვენი ვებსაიტი, Google Play-ში აპის ბუნებრივი აღმოჩენა ან უცნობი წყარო.",
     skip: "კონფიდენციალურობის პოლიტიკაზე გადასვლა",
     back: "მთავარ გვერდზე დაბრუნება",
     title: "კონფიდენციალურობის პოლიტიკა",
@@ -114,6 +117,7 @@ export const policyTranslations = {
     request: "კონფიდენციალურობის შესახებ კითხვების, ასევე ინფორმაციაზე წვდომის, მისი გასწორების ან წაშლის მოთხოვნით ელფოსტით მიმართეთ Georgia Transit-ის დეველოპერს.",
   },
   "zh-Hans": {
+    androidInstallSource: "在 Android 上，我们根据 Google Play 提供的信息，将安装来源分为我们的网站、Google Play 自然流量或未知来源，并将该类别发送给 Amplitude。",
     skip: "跳转到隐私政策",
     back: "返回主页",
     title: "隐私政策",
@@ -152,6 +156,7 @@ export const policyTranslations = {
     request: "如对隐私有疑问，或希望访问、更正或删除与你有关的信息，请发送电子邮件联系 Georgia Transit 开发者。",
   },
   fr: {
+    androidInstallSource: "Sur Android, nous utilisons les informations de Google Play pour indiquer à Amplitude si l’installation provient de notre site ou du trafic organique de Google Play, ou si son origine est inconnue.",
     skip: "Aller à la politique de confidentialité",
     back: "Retour à l’accueil",
     title: "Politique de confidentialité",
@@ -190,6 +195,7 @@ export const policyTranslations = {
     request: "Pour toute question sur la confidentialité ou pour demander l’accès à vos informations, leur rectification ou leur suppression, écrivez au développeur de Georgia Transit.",
   },
   de: {
+    androidInstallSource: "Auf Android melden wir Amplitude anhand der Angaben von Google Play, ob die Installation über unsere Website oder über organischen Traffic bei Google Play erfolgte oder ob die Quelle unbekannt ist.",
     skip: "Zur Datenschutzerklärung springen",
     back: "Zurück zur Startseite",
     title: "Datenschutzerklärung",
