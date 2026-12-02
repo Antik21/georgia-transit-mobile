@@ -12,6 +12,8 @@ import { cityCopy } from "./landing-city-copy.mjs";
 const site = "https://www.geotransit.com.ge";
 const landing = new URL("../landing/", import.meta.url);
 const source = readFileSync(new URL("index.html", landing), "utf8");
+const googlePlayHref = source.match(/href="(https:\/\/play\.google\.com\/store\/apps\/details\?[^"]+)"/)?.[1];
+if (!googlePlayHref) throw new Error("Missing Google Play link in landing/index.html");
 const check = process.argv.includes("--check");
 const languageLabels = Object.fromEntries(
   [...source.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)]
@@ -95,6 +97,9 @@ function renderCity(city, language, paths) {
   const esc = escapeHtml;
   const screens = cityScreens[city];
   const guide = routeGuide(city, language, esc);
+  const androidButton = city === "batumi"
+    ? `\n            <a class="button city-guide__cta" href="${googlePlayHref}" data-analytics-platform="android">${esc(copy.linkAndroid)}</a>`
+    : "";
   const illustrations = screens.map(({ platform, asset, altKey }) =>
     phone(platform, asset, altKey ? copy[altKey] : imageAlt),
   ).join("\n          ");
@@ -110,7 +115,7 @@ function renderCity(city, language, paths) {
           <h1 id="city-title">${esc(heading)}</h1>
           <p>${esc(intro)}</p>
           <div class="city-hero__actions">
-            <a class="button city-guide__cta" href="${guide?.map ?? "https://app.geotransit.com.ge/"}" data-analytics-platform="web">${esc(guide?.button ?? copy.ctaWeb)}</a>
+            <a class="button city-guide__cta" href="${guide?.map ?? "https://app.geotransit.com.ge/"}" data-analytics-platform="web">${esc(guide?.button ?? copy.ctaWeb)}</a>${androidButton}
             <a href="https://t.me/geo_transit_bot?startapp" data-analytics-platform="telegram_mini_app">${esc(copy.linkTelegram)}</a>
           </div>
         </div>
