@@ -14,9 +14,11 @@ Then open `http://127.0.0.1:4180/`. Any static file server works; there is nothi
 
 ## Store and bot links
 
-Set the Android and iOS store URLs in `LINKS` in [main.js](main.js) after publication. When a URL
-is `null`, the page shows a localized link placeholder. The web and Telegram links are set in
-[index.html](index.html).
+The Android button links to the production Google Play listing for `com.antik.geotransit`.
+The listing URL and its encoded install referrer both identify the website as
+`utm_source=geotransit_website` with `utm_campaign=android_install`. The button becomes a
+public installation path when the listing is published. The Android, web and Telegram links
+are in [index.html](index.html). Set the iOS URL in [main.js](main.js) after publication.
 
 ## Privacy Policy
 

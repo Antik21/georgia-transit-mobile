@@ -273,6 +273,7 @@ a { color: var(--link); }
 .platform h3 { font-size: 22px; font-weight: 750; }
 .platform p { color: var(--muted); font-size: 16px; flex: 1; }
 .platform__link { margin-top: 10px; font-weight: 700; text-underline-offset: 4px; }
+.platform__store { align-self: flex-start; margin-top: 10px; background: var(--link); color: var(--surface); text-align: center; }
 .platform__link.is-pending { color: var(--muted); font-weight: 500; font-size: 14px; padding: 6px 10px; border: 1px dashed var(--edge); border-radius: 8px; align-self: flex-start; }
 
 .footer { padding-block: 40px 56px; border-top: 1px solid var(--edge); color: var(--muted); }

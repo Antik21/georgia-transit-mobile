@@ -328,6 +328,8 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
     implementation(libs.amplitude.android)
+    implementation(libs.play.install.referrer)
+    implementation(libs.kotlinx.coroutines.core)
     debugImplementation(libs.chucker)
     debugImplementation(libs.ktor.client.core)
 }

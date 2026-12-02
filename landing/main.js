@@ -3,11 +3,10 @@ import { initLandingAnalytics, trackLandingLanguage } from "./analytics.js";
 
 // Fill in store links here once they exist; null renders a visible "link coming" placeholder.
 const LINKS = {
-  android: null,
   ios: null,
 };
 
-const linkLabels = { android: "linkAndroid", ios: "linkIos" };
+const linkLabels = { ios: "linkIos" };
 const storage = {
   get(key) { try { return localStorage.getItem(key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem(key, value); } catch {} },
