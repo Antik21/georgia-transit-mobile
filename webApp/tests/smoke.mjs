@@ -296,20 +296,31 @@ try {
     })()`);
   }
   const twistCenter = await mapCenter();
-  for (let degrees = 0; degrees <= 60; degrees += 10) {
-    const radians = degrees * Math.PI / 180;
-    const touchPoints = [-1, 1].map((side, id) => ({
-      id, x: twistCenter.x + side * 60 * Math.cos(radians), y: twistCenter.y + side * 60 * Math.sin(radians),
-    }));
-    await send('Input.dispatchTouchEvent', { type: degrees ? 'touchMove' : 'touchStart', touchPoints });
+  // The fixture stop is at the camera centre; rotate off-centre so its pixels visibly move.
+  twistCenter.x -= 70;
+  const stopBeforeTwist = await stopPinPoint();
+  async function twistMap(direction) {
+    for (let degrees = 0; degrees <= 60; degrees += 10) {
+      const radians = direction * degrees * Math.PI / 180;
+      const touchPoints = [-1, 1].map((side, id) => ({
+        id, x: twistCenter.x + side * 60 * Math.cos(radians), y: twistCenter.y + side * 60 * Math.sin(radians),
+      }));
+      await send('Input.dispatchTouchEvent', { type: degrees ? 'touchMove' : 'touchStart', touchPoints });
+    }
+    await delay(200);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  await delay(200);
-  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const compass = '.maplibregl-ctrl-compass';
-  const compassCosine = `new DOMMatrix(getComputedStyle(document.querySelector('${compass} .maplibregl-ctrl-icon')).transform).a`;
-  await waitFor('A two-finger twist rotates the map', `${compassCosine} < 0.9`);
-  await tap(compass);
-  await waitFor('Tapping the compass restores north', `${compassCosine} > 0.9999`);
+  await twistMap(1);
+  await waitFor('A two-finger twist rotates the rendered stop around the map centre', async () => {
+    const stop = await stopPinPoint();
+    return stop && Math.hypot(stop.x - stopBeforeTwist.x, stop.y - stopBeforeTwist.y) > 10;
+  });
+  assert.equal(await evaluate("document.querySelector('.maplibregl-ctrl-compass')"), null, 'Rotation works without a compass');
+  await twistMap(-1);
+  await waitFor('The reverse twist restores the stop position', async () => {
+    const stop = await stopPinPoint();
+    return stop && Math.hypot(stop.x - stopBeforeTwist.x, stop.y - stopBeforeTwist.y) < 3;
+  });
   await tapAt(await stopPinPoint());
   await waitFor('ETA panel shows BFF arrival', etaVisible);
   const stopOpenEvents = () => analyticsRequests.filter((event) => event.stopOpening);
