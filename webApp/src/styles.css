@@ -651,6 +651,7 @@ body { background: var(--background); color: var(--ink); }
   font-size: 0.8rem;
   font-weight: 760;
 }
+.planner-endpoint-letter { display: block; inline-size: 1em; block-size: 1em; }
 .planner-endpoint-origin { background: #2e7d32; }
 .planner-endpoint-destination { background: #8e1b2d; }
 .planner-endpoint-toggle .planner-endpoint-badge { inline-size: 36px; block-size: 36px; font-size: 0.875rem; }
