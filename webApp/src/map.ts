@@ -247,6 +247,7 @@ export function createTransitMap(
     zoom: camera.zoom,
     maxZoom: 20,
     attributionControl: { compact: false },
+    fadeDuration: 0, // Keep live vehicle symbols visible during placement updates.
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,

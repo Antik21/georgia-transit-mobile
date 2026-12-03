@@ -524,6 +524,7 @@ try {
   await waitFor('Reload restores the selected city', `performance.timeOrigin !== ${timeOrigin} && ${mapScreen} && ${panelCollapsed}`);
   await waitFor('Reload preserves the compact planner button', compactPlanner);
   await waitFor('Reload restores the selected route geometry', () => mapContainsColor(fixtureRouteColor, 75));
+  await waitFor('The restored route has a live vehicle before opening the picker', `${vehicleSummary}.includes('D1: 1, live')`);
   await tap(testId('open-routes'));
   await waitFor('Only the confirmed route persists after reload', `${routePressed(fixtureRouteId, true)} && ${routePressed(otherRouteId, false)}`);
   await tap(routeOption(otherRouteId));
@@ -537,15 +538,18 @@ try {
   fixtureControl.vehicleHold = incomingVehicles.promise;
   try {
     await tap(testId('cancel-routes'));
-    await waitFor('The map shows the route while vehicle positions load silently',
+    await waitFor('The map keeps the live route while the next vehicle response is pending',
       `${mapScreen} && !${routesScreen} && ${visible(testId('remove-route'))}
-      && ${vehicleSummary}.includes('Vehicle positions: loading.') && !document.querySelector('${testId('vehicle-status')}')`);
+      && ${vehicleSummary}.includes('D1: 1, live') && !document.querySelector('${testId('vehicle-status')}')`);
+    await waitFor('The retained vehicle stays on the canvas before the next response', () => mapContainsColor(vehicleHeadlightColor, 6));
     const removePoint = await touchTarget(testId('remove-route'));
+    fixtureControl.staleVehicles = true;
     incomingVehicles.resolve();
-    await waitFor('Positions arrive in the background', `${vehicleSummary}.includes('D1: 1, live')`);
+    await waitFor('The background response updates the retained vehicle status', `${vehicleSummary}.includes('showing older positions')`);
     assert.deepEqual(await touchTarget(testId('remove-route')), removePoint, 'The vehicle status must not move the route action');
     await tapAt(removePoint);
   } finally {
+    fixtureControl.staleVehicles = false;
     fixtureControl.vehicleHold = null;
     incomingVehicles.resolve();
   }

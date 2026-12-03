@@ -25,9 +25,9 @@ internal data class MapSessionChange(
     val selectionOverlayChanged: Boolean get() = vehicleSelectionChanged || routesCapabilityChanged
     val resetStops: Boolean get() = cityChanged || stopsCapabilityChanged
     val resetVehicles: Boolean get() = cityChanged || routesCapabilityChanged ||
-        vehicleCapabilityChanged || vehicleSelectionChanged
+        vehicleCapabilityChanged
     val resetRouteStops: Boolean get() = cityChanged || routesCapabilityChanged ||
-        stopsCapabilityChanged || vehicleSelectionChanged
+        stopsCapabilityChanged
     val resetGeometry: Boolean get() = cityChanged || routesCapabilityChanged ||
         geometryCapabilityChanged || vehicleSelectionChanged
     val userRequestedNewData: Boolean get() = !initial && (cityChanged || vehicleSelectionChanged)
