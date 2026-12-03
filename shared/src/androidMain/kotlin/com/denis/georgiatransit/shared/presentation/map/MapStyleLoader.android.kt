@@ -5,6 +5,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.tile.TileOperation
+import org.maplibre.android.style.layers.TransitionOptions
 
 /**
  * Owns the base style: the asset-free local fallback, the optional same-BFF remote style, and the
@@ -101,6 +102,9 @@ internal class MapStyleLoader(
     private fun acceptStyle(loadedStyle: Style) {
         if (destroyed || acceptedStyleGeneration == styleRequestGeneration) return
         acceptedStyleGeneration = styleRequestGeneration
+        // Vehicle motion is interpolated in common code. Keep symbols opaque across tile placement passes.
+        val transition = loadedStyle.transition
+        loadedStyle.transition = TransitionOptions(transition.duration, transition.delay, false)
         style = loadedStyle
         onStyleAccepted(loadedStyle)
     }

@@ -345,13 +345,14 @@ class MapNearbyViewModelTest {
             headsign = LocalizedText.fromLegacy("Terminus"),
         )
         val route = route(city.id, "route-10", "10", 0xFF0057B8).copy(directions = listOf(direction))
+        val otherRoute = route(city.id, "route-11", "11", 0xFF008833)
         val selectedRouteStop = stop(
             id = "route-stop",
             routeIds = listOf(route.id),
             position = GeoPoint(41.75, 44.8),
         )
         val repository = RecordingRepository().apply {
-            routesSnapshot = listOf(route)
+            routesSnapshot = listOf(route, otherRoute)
             results += { data(stop("ordinary-nearby")) }
             directionStopResults[route.id to direction.id] = { data(selectedRouteStop) }
         }
@@ -370,6 +371,11 @@ class MapNearbyViewModelTest {
             val renderState = requireNotNull(viewModel.state.renderState)
             assertEquals(listOf(StopId("route-stop")), renderState.stops.map(MapStopMarker::id))
             assertTrue(renderState.stopClusters.isEmpty())
+            session.selectRoutes(city.id, setOf(route.id, otherRoute.id))
+            this@runTest.runCurrent()
+            viewModel.dispatchAction(Action.RemoveRouteGeometry(otherRoute.id))
+            this@runTest.runCurrent()
+            assertEquals(renderState.stops, viewModel.state.renderState?.stops)
             assertEquals(listOf(route.id to direction.id), repository.directionStopCalls)
             viewModel.dispatchAction(Action.RealtimeVisibilityChanged(false))
             this@runTest.runCurrent()

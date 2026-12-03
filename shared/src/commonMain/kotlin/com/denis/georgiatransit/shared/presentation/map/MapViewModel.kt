@@ -94,12 +94,15 @@ class MapViewModel(
                 if (change.cityChanged || change.arrivalsCapabilityChanged) stopArrivals.unblock()
                 if (change.resetVehicles) vehicleFeature.reset()
                 if (change.resetRouteStops) resetSelectedRouteStopState()
-                if (change.selectionOverlayChanged) stopSelection.nextSourceRevision()
+                if (change.selectionOverlayChanged) {
+                    supplementalStops.retainSelected(selectedVehicleRoutes.directionKeys().toSet())
+                    stopSelection.nextSourceRevision()
+                }
                 val routeNames = selectedRouteProjection.routes.map { route -> route.displayLabel }
-                // Reconcile synchronously before creating a render state. This makes a city or
-                // selection replacement fail closed instead of briefly rendering old geometry.
+                // Reconcile overlays before publishing the new selection.
                 if (change.userRequestedNewData) connectionNotices.rearm()
                 if (change.resetGeometry) syncRouteGeometry()
+                if (change.vehicleSelectionChanged) vehiclePresentation.reconcileSelection()
                 val renderState = city?.let { renderStateFor(it, location.fix, lastViewport?.zoom) }
                 val plannerStep = journeyPlanner.onContext(state.journeyPlanner, plannerContext(location), change.cityChanged)
                 val vehicleLayer = if (change.resetVehicles) {
@@ -188,6 +191,7 @@ class MapViewModel(
         // Invalidate in-flight requests without losing the last vehicle headings on resume.
         if (!isVisibleAndStarted) vehicleFeature.pause()
         syncRouteGeometry()
+        if (isVisibleAndStarted) vehiclePresentation.updateVehicleFrames(forceSourceCheck = true)
         publishVehicleState()
         updatePlanner(journeyPlanner::onVisibility)
         startVehicleRealtimeIfEligible()

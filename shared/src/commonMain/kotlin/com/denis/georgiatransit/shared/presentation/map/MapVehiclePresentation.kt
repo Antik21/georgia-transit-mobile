@@ -11,9 +11,12 @@ import com.denis.georgiatransit.shared.domain.repository.TransitLoadResult
 import com.denis.georgiatransit.shared.presentation.ui.RouteSelectionProjection
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentList
 import kotlin.math.abs
 import kotlin.time.Instant
+import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.collections.immutable.toPersistentSet
 
 /** Owns marker frames, route-motion cache and native source revisions for one Map entry. */
 internal class MapVehiclePresentation(
@@ -34,6 +37,7 @@ internal class MapVehiclePresentation(
     private var realtimeVisibleAndStarted = false
     private var routeGeometrySnapshot = RouteGeometrySnapshot()
     private var vehicleRoutePathRevision: Long? = null
+    private var geometryByRoute = emptyMap<RouteId, List<MapPolyline>>()
     private var vehicleRoutePaths: Map<RouteId, List<PreparedVehicleRoutePath>> = emptyMap()
     private val vehicleRouteMotions = mutableMapOf<VehicleId, CachedVehicleRouteMotion>()
     private val pausedHeadings = mutableMapOf<VehicleId, PausedVehicleHeading>()
@@ -67,16 +71,37 @@ internal class MapVehiclePresentation(
                 pausedHeadings[track.id] = PausedVehicleHeading(track.routeId, track.directionId, track.expiresAt, bearing)
             }
         }
-        clearFrames()
+        vehicleRealtimeState = vehicleRealtimeState.copy(
+            routePhases = (vehicleRealtimeState.routePhases - vehicleRealtimeState.pausedRoutes).toPersistentMap(),
+            pausedRoutes = persistentSetOf(),
+        )
+        clearMarkers()
     }
 
     private fun clearFrames() {
         vehicleRealtimeState = VehicleRealtimeState()
         vehicleRouteMotions.clear()
+        clearMarkers()
+    }
+
+    private fun clearMarkers() {
         val vehicleSourceChanged = vehicleMarkers.isNotEmpty()
         vehicleMarkers = persistentListOf()
         if (vehicleSourceChanged) nextVehicleFrameRevision()
         if (vehicleSourceChanged) nextVehicleBadgeRevision()
+    }
+
+    fun reconcileSelection() {
+        val ids = selectedVehicleRoutes.mapTo(mutableSetOf(), TransitRoute::id)
+        pausedHeadings.values.removeAll { it.routeId !in ids }
+        vehicleRouteMotions.entries.removeAll { it.value.routeId !in ids }
+        vehicleRealtimeState = vehicleRealtimeState.copy(
+            tracks = vehicleRealtimeState.tracks.filter { it.routeId in ids }.toPersistentList(),
+            latestObservedAtByRoute = vehicleRealtimeState.latestObservedAtByRoute.filterKeys { it in ids }.toPersistentMap(),
+            routePhases = vehicleRealtimeState.routePhases.filterKeys { it in ids }.toPersistentMap(),
+            pausedRoutes = vehicleRealtimeState.pausedRoutes.intersect(ids).toPersistentSet(),
+        )
+        updateVehicleFrames(forceSourceCheck = true)
     }
 
     fun markLoading(routeId: RouteId) {
@@ -87,6 +112,8 @@ internal class MapVehiclePresentation(
         routeId: RouteId,
         result: TransitLoadResult<VehiclePage>,
     ) {
+        val receivedAt = realtimeClock.wallNow()
+        vehicleRealtimeState = VehicleRealtimeReducer.expire(vehicleRealtimeState, receivedAt)
         when (result) {
             is TransitLoadResult.Data -> when (
                 val reduction = VehicleRealtimeReducer.acceptPage(
@@ -94,7 +121,7 @@ internal class MapVehiclePresentation(
                     requestedRouteId = routeId,
                     page = result.value,
                     freshness = result.freshness,
-                    wallReceivedAt = realtimeClock.wallNow(),
+                    wallReceivedAt = receivedAt,
                     monotonicNowMillis = realtimeClock.monotonicNowMillis(),
                 )
             ) {
@@ -154,6 +181,7 @@ internal class MapVehiclePresentation(
         val tracksChanged = unexpired != vehicleRealtimeState
         vehicleRealtimeState = unexpired
         val routes = selectedVehicleRoutes.associateBy(TransitRoute::id)
+        if (!realtimeVisibleAndStarted) return VehicleFrameUpdate(tracksChanged, false)
         val visibleTracks = vehicleRealtimeState.tracks.asSequence()
             .filter { it.routeId in routes }
             .sortedWith(compareBy<VehicleTrack> { it.routeId.value }.thenBy { it.id.value })
@@ -309,8 +337,18 @@ internal class MapVehiclePresentation(
         val revision = routeGeometrySnapshot.polylineSourceRevision
         if (vehicleRoutePathRevision == revision) return
         vehicleRoutePathRevision = revision
-        vehicleRoutePaths = VehicleRoutePathInterpolator.prepare(routeGeometrySnapshot.polylines)
-        vehicleRouteMotions.clear()
+        val next = routeGeometrySnapshot.polylines.groupBy(MapPolyline::routeId)
+        val changed = (next.keys + geometryByRoute.keys).filterTo(mutableSetOf()) { routeId ->
+            val previous = geometryByRoute[routeId]
+            val lines = next[routeId]
+            previous == null || lines == null || previous.size != lines.size || lines.indices.any { i ->
+                previous[i].directionId != lines[i].directionId || previous[i].points != lines[i].points
+            }
+        }
+        vehicleRoutePaths = (vehicleRoutePaths - changed) +
+            VehicleRoutePathInterpolator.prepare(changed.flatMap { next[it].orEmpty() })
+        vehicleRouteMotions.entries.removeAll { it.value.routeId in changed }
+        geometryByRoute = next
     }
 
     /**
