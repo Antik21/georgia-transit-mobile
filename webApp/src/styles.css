@@ -104,7 +104,6 @@ body { background: var(--background); color: var(--ink); }
 
 .map-city-name, .city-switch {
   justify-self: end;
-  margin-inline-end: 52px; /* Space for the compass in the top-right corner. */
   min-inline-size: 0;
   padding: 0 12px;
   border: 1px solid var(--edge);
@@ -231,7 +230,6 @@ body { background: var(--background); color: var(--ink); }
 }
 .map-region { outline: none; min-inline-size: 0; position: relative; isolation: isolate; overflow: hidden; background: var(--map-background); }
 .map-region > .map-canvas { position: absolute; inset: 0; }
-.map-region .maplibregl-ctrl-group button.maplibregl-ctrl-compass { width: 44px; height: 44px; }
 
 .map-overlay {
   position: absolute;

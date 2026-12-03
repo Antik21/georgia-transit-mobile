@@ -1,5 +1,5 @@
 import {
-  Map as MapLibreMap, NavigationControl, setWorkerUrl, type AddLayerObject, type ExpressionSpecification,
+  Map as MapLibreMap, setWorkerUrl, type AddLayerObject, type ExpressionSpecification,
   type GeoJSONSource, type MapMouseEvent, type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -247,14 +247,12 @@ export function createTransitMap(
     zoom: camera.zoom,
     maxZoom: 20,
     attributionControl: { compact: false },
-    locale: { "NavigationControl.ResetBearing": copy.resetBearing },
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,
     renderWorldCopies: false,
     transformRequest: mapAssetRequest,
   });
-  map.addControl(new NavigationControl({ showZoom: false }), "top-right");
   map.keyboard.disableRotation();
   let cameraRevision = camera.revision;
   let zoomTotal = initial.zoomStep?.totalDelta ?? 0;

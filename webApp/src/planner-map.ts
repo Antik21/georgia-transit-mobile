@@ -54,10 +54,14 @@ function endpointImage(label: string, color: string) {
     context.fill();
   }
   context.font = "bold 14px system-ui, sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
+  context.textAlign = "left";
+  context.textBaseline = "alphabetic";
+  // Centre the visible glyph rather than the font's line box (which varies across WebViews).
+  const metrics = context.measureText(label);
+  const x = 14 + (metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) / 2;
+  const y = 14 + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
   context.fillStyle = "#ffffff";
-  context.fillText(label, 14, 14);
+  context.fillText(label, x, y);
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
