@@ -57,7 +57,7 @@ internal class MapVehicleFeature(
 
     fun start(scope: CoroutineScope, onChanged: (VehiclePollKey?) -> Unit) {
         val selectedCity = city ?: return
-        if (!visible || !selectedCity.capabilities.vehiclePositions || routes.isEmpty()) return
+        if (!visible || !selectedCity.capabilities.vehiclePositions) return
         poller.start(
             scope = scope,
             cityId = selectedCity.id,

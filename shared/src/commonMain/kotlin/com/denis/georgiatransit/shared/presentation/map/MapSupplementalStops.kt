@@ -14,6 +14,7 @@ import com.denis.georgiatransit.shared.domain.repository.TransitRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal data class SelectedRouteStopKey(val routeId: RouteId, val directionId: DirectionId)
@@ -109,6 +110,12 @@ internal class MapSupplementalStops(private val repository: TransitRepository) {
         return changed
     }
 
+    fun retainSelected(keys: Set<SelectedRouteStopKey>) {
+        for (removed in selectedJobs.keys - keys) selectedJobs.remove(removed)?.cancel()
+        completedSelectedKeys.retainAll(keys)
+        selectedStops.keys.retainAll(keys)
+    }
+
     fun pauseSelected() {
         if (selectedJobs.isEmpty()) return
         selectedJobs.values.forEach(Job::cancel)
@@ -135,8 +142,9 @@ internal class MapSupplementalStops(private val repository: TransitRepository) {
                 } catch (_: Throwable) {
                     TransitLoadResult.Failure(TransitFailure.Transport("Selected route stops request failed"))
                 }
-                if (generation == selectedGeneration) selectedJobs.remove(key)
-                if (generation != selectedGeneration || !isCurrent(key)) return@launch
+                if (!isActive || generation != selectedGeneration) return@launch
+                selectedJobs.remove(key)
+                if (!isCurrent(key)) return@launch
                 completedSelectedKeys += key
                 val stops = when (result) {
                     is TransitLoadResult.Data -> result.value

@@ -248,6 +248,7 @@ export function createTransitMap(
     maxZoom: 20,
     attributionControl: { compact: false },
     locale: { "NavigationControl.ResetBearing": copy.resetBearing },
+    fadeDuration: 0, // Keep live vehicle symbols visible during placement updates.
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,

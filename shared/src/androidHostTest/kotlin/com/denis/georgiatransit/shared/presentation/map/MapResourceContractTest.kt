@@ -517,9 +517,8 @@ class MapResourceContractTest {
         assertCodePath(
             android,
             "GeoJsonSource(POLYLINES_SOURCE_ID",
-            "GeoJsonSource(EMPHASIZED_POLYLINES_SOURCE_ID",
             "LineLayer(POLYLINES_LAYER_ID, POLYLINES_SOURCE_ID)",
-            "LineLayer(EMPHASIZED_POLYLINES_LAYER_ID, EMPHASIZED_POLYLINES_SOURCE_ID)",
+            "LineLayer(EMPHASIZED_POLYLINES_LAYER_ID, POLYLINES_SOURCE_ID)",
             "lineColor(Expression.get(ROUTE_COLOR_PROPERTY))",
             "lineOpacity(Expression.get(ROUTE_OPACITY_PROPERTY))",
             "lineWidth(Expression.get(ROUTE_WIDTH_PROPERTY))",
@@ -545,8 +544,7 @@ class MapResourceContractTest {
         assertCodePath(
             androidUpdates,
             "if (lastPolylineSourceRevision != renderState.polylineSourceRevision)",
-            "polylineFeatures(renderState.polylines, emphasized = false)",
-            "polylineFeatures(renderState.polylines, emphasized = true)",
+            "polylineFeatures(renderState.polylines)",
             "lastPolylineSourceRevision = renderState.polylineSourceRevision",
         )
         assertCodePath(
@@ -561,7 +559,7 @@ class MapResourceContractTest {
         assertCodePath(
             androidPolylines,
             ".take(MAX_POLYLINES)",
-            "it.isEmphasized == emphasized",
+            ".filter { it.routeId.value.isNotBlank() }",
             ".take(MAX_POLYLINE_POINTS)",
             "ROUTE_WIDTH_PROPERTY, line.strokeWidth.safePolylineWidth()",
             "ROUTE_OPACITY_PROPERTY, line.opacity.safePolylineOpacity()",

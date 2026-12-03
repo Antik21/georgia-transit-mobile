@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,14 +35,14 @@ internal class MapVehiclePoller(
     private val tickerPolicy: VehicleRealtimeTickerPolicy,
 ) {
     private val locks = mutableMapOf<Pair<CityId, RouteId>, Mutex>()
-    private var routeJobs: List<Job> = emptyList()
+    private val routeJobs = mutableMapOf<RouteId, Job>()
     private var frameJob: Job? = null
     var generation = 0L
         private set
 
     fun reset() {
-        routeJobs.forEach(Job::cancel)
-        routeJobs = emptyList()
+        routeJobs.values.forEach(Job::cancel)
+        routeJobs.clear()
         frameJob?.cancel()
         frameJob = null
         generation++
@@ -56,11 +57,15 @@ internal class MapVehiclePoller(
         frameDelayMillis: () -> Long,
         onEvent: suspend (VehiclePollEvent) -> Unit,
     ) {
-        if (routeJobs.isNotEmpty()) return
+        val selectedIds = routes.mapTo(mutableSetOf(), TransitRoute::id)
+        for (removed in routeJobs.keys - selectedIds) routeJobs.remove(removed)?.cancel()
+        if (selectedIds.isEmpty()) {
+            reset()
+            return
+        }
         val key = VehiclePollKey(generation, cityId)
-        routeJobs = routes.map { route ->
-            scope.launch {
-                val routeId = route.id
+        for (routeId in selectedIds - routeJobs.keys) {
+            routeJobs[routeId] = scope.launch {
                 while (canContinue(key) && routeActive(routeId)) {
                     onEvent(VehiclePollEvent.Loading(key, routeId))
                     val lock = locks.getOrPut(cityId to routeId, ::Mutex)
@@ -74,12 +79,13 @@ internal class MapVehiclePoller(
                             TransitLoadResult.Failure(TransitFailure.Transport("Vehicle positions request failed"))
                         }
                     } ?: return@launch
-                    if (!canContinue(key) || !routeActive(routeId)) return@launch
+                    if (!isActive || !canContinue(key) || !routeActive(routeId)) return@launch
                     onEvent(VehiclePollEvent.Result(key, routeId, result))
                     delay(tickerPolicy.pollIntervalMillis)
                 }
             }
         }
+        if (frameJob != null) return
         frameJob = scope.launch {
             while (canContinue(key)) {
                 onEvent(VehiclePollEvent.Frame(key))
