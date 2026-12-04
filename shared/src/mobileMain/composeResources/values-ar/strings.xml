@@ -247,4 +247,5 @@
     <string name="language_title">لغة التطبيق</string>
     <string name="language_system_default">لغة النظام</string>
     <string name="language_apply">تطبيق</string>
+    <string name="map_stop_arrivals_interval">الفاصل · %1$d دقيقة</string>
 </resources>

@@ -89,6 +89,26 @@ class KutaisiAzryAdapterTest {
     }
 
     @Test
+    fun `missing timetable for another route preserves the scheduled board`() = runTest {
+        val base = FakeAzryFeed()
+        val missing = base.line.copy(id = "1:R2", shortName = "4")
+        val feed = object : AzryFeed by base {
+            override suspend fun routes(locale: String) = listOf(missing, base.line)
+            override suspend fun stopRoutes(stopId: String, locale: String) = routes(locale)
+            override suspend fun arrivals(stopId: String, locale: String, limit: Int) =
+                base.arrivals(stopId, locale, limit).filter { it.realtime != true }
+            override suspend fun route(id: String, locale: String): AzryRoute {
+                if (id == missing.id) throw com.denis.georgiatransit.bff.provider.ProviderUnavailable("Route unavailable")
+                return base.route(id, locale)
+            }
+        }
+        KutaisiAzryTransitProviderAdapter(feed, clock).use { adapter ->
+            val board = adapter.arrivals(azryPublicId(PublicEntityType.Stop, base.central.id), 10, "en")
+            assertTrue(board.items.any { it.scheduledAt == "2026-11-19T08:08:00Z" })
+        }
+    }
+
+    @Test
     fun `reviewed name is consistent in the directory direction and timetable`() = runTest {
         KutaisiAzryTransitProviderAdapter(FakeAzryFeed(university), clock).use { adapter ->
             val route = adapter.routes("fr", "bus").single()

@@ -164,6 +164,7 @@ internal data class ArrivalDto(
     val realtime: Boolean,
     val cancelled: Boolean,
     val source: ArrivalSourceDto,
+    val headwayMinutes: Int? = null,
 )
 
 @Serializable

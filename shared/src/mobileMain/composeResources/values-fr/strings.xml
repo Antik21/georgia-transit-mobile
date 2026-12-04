@@ -244,4 +244,5 @@
     <string name="language_title">Langue de l’application</string>
     <string name="language_system_default">Langue du système</string>
     <string name="language_apply">Appliquer</string>
+    <string name="map_stop_arrivals_interval">Intervalle · %1$d min</string>
 </resources>

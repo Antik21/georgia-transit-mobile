@@ -729,6 +729,12 @@ function renderArrivals(arrivals: ArrivalsState, copy: Copy, actions: ViewAction
         if (arrival.routeColor && arrival.routeTextColor) applyRouteColors(badge, arrival.routeColor, arrival.routeTextColor);
         row.append(badge);
       }
+      if (arrival.scheduleTimes != null) {
+        detail.replaceChildren(element("span", "arrival-source", source ?? copy.scheduled));
+        const interval = arrival.headwayMinutes ? copy.serviceInterval.replace("%1$s", String(arrival.headwayMinutes)) : "";
+        time.textContent = [arrival.scheduleTimes, interval].filter(Boolean).join("   ") || copy.timeUnavailable;
+        time.dataset.kind = "schedule";
+      }
       row.append(detail, time);
       rows.append(row);
     }

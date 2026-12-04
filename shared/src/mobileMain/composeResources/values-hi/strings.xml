@@ -244,4 +244,5 @@
     <string name="language_title">ऐप की भाषा</string>
     <string name="language_system_default">सिस्टम की भाषा</string>
     <string name="language_apply">लागू करें</string>
+    <string name="map_stop_arrivals_interval">अंतराल · %1$d मिनट</string>
 </resources>

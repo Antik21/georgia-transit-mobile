@@ -85,7 +85,7 @@ catalog updates triggers the normal Render deploy after CI passes. An existing d
 The persistent capability document controls city visibility across deploys. On a new disk, enable
 Zugdidi by adding a `zugdidi` entry to that document under a new revision while retaining the
 existing city entries. Use `PRODUCTION_READY` and `REVIEWED_ADAPTER`. Set `routes`, `stops`,
-and `routeGeometry` to `true` and the remaining capabilities to `false`. The service supplies
+`routeGeometry`, and `arrivals` to `true`. Keep `officialArrivals` and `vehiclePositions` false. The service supplies
 regional vector coverage alongside Batumi and draws direct segments between the ordered
 coordinates. To roll back a catalog update, redeploy the previous image. Before reverting to an
 image without the Zugdidi adapter, disable Zugdidi in a new control revision.
@@ -94,7 +94,7 @@ image without the Zugdidi adapter, disable Zugdidi in a new control revision.
 
 The image includes the [five-route Borjomi catalog](../../transitBff/data/borjomi/README.md).
 After source rights review, enable city ID `borjomi` through the same persistent capability
-document and static-only flags described for Zugdidi above. For a local preview set
+document and scheduled-arrival flags described for Zugdidi above. Existing disks require a new control revision enabling `arrivals` for these cities. For a local preview set
 `BFF_HOST=127.0.0.1`, `BFF_FIXTURES_ENABLED=true`, and `BFF_BORJOMI_STATIC_CSV` to the
 absolute path to `transitBff/data/borjomi/stops.csv`.
 

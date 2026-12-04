@@ -4,6 +4,7 @@ import com.denis.georgiatransit.bff.api.PublicEntityType
 import com.denis.georgiatransit.bff.api.RouteSchedule
 import com.denis.georgiatransit.bff.api.ScheduledStop
 import com.denis.georgiatransit.bff.cache.BoundedKeyedTtlCache
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
@@ -15,9 +16,7 @@ internal class AzryTimetables(private val feed: AzryFeed) : AutoCloseable {
     private val cache = BoundedKeyedTtlCache<ScheduleKey, List<AzrySchedule>>(15.minutes, 256)
 
     suspend fun forDate(route: AzryRoute, pattern: AzryPattern, date: LocalDate, locale: String): RouteSchedule {
-        val schedules = cache.getOrLoad(ScheduleKey(route.id, pattern.patternSuffix, locale)) {
-            feed.schedule(route.id, pattern.patternSuffix, locale)
-        }
+        val schedules = schedules(route, pattern, locale)
         val dated = schedules.filter { date.toString() in it.serviceDates }
         if (dated.size > 1) invalidAzry()
         return RouteSchedule(
@@ -30,13 +29,33 @@ internal class AzryTimetables(private val feed: AzryFeed) : AutoCloseable {
                 ScheduledStop(
                     stopId = stopId,
                     name = KutaisiStopNames.findForTimetable(stopId, stop.name) ?: azryText(stop.name),
-                    arrivalTimes = stop.arrivalTimes.orEmpty().split(',').map(String::trim)
-                        .filter { it.isNotEmpty() && it != "-" }
+                    arrivalTimes = timesAt(stop)
                         .map { instantForTime(date, it) }.distinct().sorted(),
                 )
             },
         )
     }
+
+    private suspend fun schedules(route: AzryRoute, pattern: AzryPattern, locale: String) =
+        cache.getOrLoad(ScheduleKey(route.id, pattern.patternSuffix, locale)) {
+            feed.schedule(route.id, pattern.patternSuffix, locale)
+        }
+
+    suspend fun upcoming(route: AzryRoute, rawStop: String, now: Instant, locale: String): List<Instant> {
+        val earliestDate = now.atZone(KutaisiZone).toLocalDate().minusDays(1)
+        return route.patterns.flatMap { pattern ->
+            schedules(route, pattern, locale).flatMap { service ->
+                val times = service.stops.filter { it.id == rawStop }.flatMap { timesAt(it) }
+                service.serviceDates.distinct().sorted().asSequence().map(LocalDate::parse)
+                    .filter { it >= earliestDate }
+                    .flatMap { date -> times.map { Instant.parse(instantForTime(date, it)) } }
+                    .filter { it >= now }.distinct().sorted().take(4).toList()
+            }
+        }.distinct().sorted().take(4)
+    }
+
+    private fun timesAt(stop: AzryScheduleStop) = stop.arrivalTimes.orEmpty().split(',').map(String::trim)
+        .filter { it.isNotEmpty() && it != "-" }
 
     private fun instantForTime(date: LocalDate, value: String): String {
         val time = ServiceTime.matchEntire(value) ?: invalidAzry()

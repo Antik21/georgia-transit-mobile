@@ -81,6 +81,7 @@ import georgiatransit.shared.generated.resources.map_stop_arrivals_source_aggreg
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_approximate
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_official
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_schedule
+import georgiatransit.shared.generated.resources.map_stop_arrivals_interval
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stale
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stale_forecast
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stop_details_unavailable
@@ -400,6 +401,23 @@ private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: 
         horizontalArrangement = Arrangement.spacedBy(TransitSpacing.Small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (row.scheduleTimes != null) {
+            row.routeBadge?.let { badge ->
+                StopRouteChip(badge.routeLabel, Color(badge.backgroundArgb), Color(badge.textArgb), badge.isSelected)
+            } ?: Text(routeTitle)
+            val headway = row.headwayMinutes?.let { stringResource(Res.string.map_stop_arrivals_interval, it) }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                if (row.scheduleTimes.isNotEmpty() || headway == null) {
+                    Text(
+                        row.scheduleTimes.joinToString("   ").ifEmpty { stringResource(Res.string.map_stop_arrivals_time_unavailable) },
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.End,
+                    )
+                }
+                headway?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End) }
+            }
+            return@Row
+        }
         Box(
             modifier = Modifier.widthIn(min = 40.dp).clearAndSetSemantics {},
             contentAlignment = Alignment.CenterStart,
