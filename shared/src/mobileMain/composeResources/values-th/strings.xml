@@ -17,6 +17,8 @@
     <string name="city_unavailable">เปิดให้บริการภายหลัง</string>
     <string name="city_attribution_title">แหล่งข้อมูลและผู้ให้ข้อมูล</string>
     <string name="city_open_map">เปิดแผนที่</string>
+    <string name="city_privacy_notice">เมื่อแตะ “%1$s” คุณยอมรับ%2$s</string>
+    <string name="city_privacy_link">นโยบายความเป็นส่วนตัว</string>
     <string name="location_title">ใช้ตำแหน่งของคุณ</string>
     <string name="location_body">แสดงตำแหน่งของคุณกลางแผนที่พร้อมป้ายรถใกล้เคียง คุณยังเลือกเมืองเองได้แม้ไม่เปิดตำแหน่ง</string>
     <string name="location_status_not_determined">แอปยังไม่ได้ขอสิทธิ์เข้าถึงตำแหน่ง</string>
