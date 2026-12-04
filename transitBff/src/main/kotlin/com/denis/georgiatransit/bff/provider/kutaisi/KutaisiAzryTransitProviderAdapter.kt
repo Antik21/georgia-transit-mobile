@@ -25,6 +25,7 @@ import com.denis.georgiatransit.bff.observability.TelemetryProvider
 import com.denis.georgiatransit.bff.provider.CityTransitProviderAdapter
 import com.denis.georgiatransit.bff.provider.JourneyQuery
 import com.denis.georgiatransit.bff.provider.ProviderCapabilityUnavailable
+import com.denis.georgiatransit.bff.provider.ProviderFailure
 import com.denis.georgiatransit.bff.provider.RealtimeArrivals
 import com.denis.georgiatransit.bff.provider.RealtimeVehicles
 import java.time.Clock
@@ -164,13 +165,14 @@ internal class KutaisiAzryTransitProviderAdapter(
             )
         }.take(limit)
         if (items.none(Arrival::realtime)) {
+            var timetableFailure: ProviderFailure? = null
             val dated = routesAtStop.values.flatten().flatMap { summary ->
                 val routeId = azryPublicId(PublicEntityType.Route, summary.id)
-                val route = catalog.rawRoute(routeId, language)
                 val times = try {
+                    val route = catalog.rawRoute(routeId, language)
                     schedule.upcoming(route, stop.id, receivedAt, language)
-                } catch (failure: com.denis.georgiatransit.bff.provider.ProviderFailure) {
-                    if (items.none { it.routeId == routeId }) throw failure
+                } catch (failure: ProviderFailure) {
+                    timetableFailure = failure
                     emptyList()
                 }
                 times.map { instant ->
@@ -178,6 +180,7 @@ internal class KutaisiAzryTransitProviderAdapter(
                         scheduledAt = instant.toString(), realtime = false, cancelled = false, source = ArrivalSource.SCHEDULE)
                 }
             }
+            if (items.isEmpty() && dated.isEmpty()) timetableFailure?.let { throw it }
             val timetable = (dated + items).distinctBy { it.routeId to it.scheduledAt?.take(16) }
                 .sortedBy { it.scheduledAt }.groupBy { it.routeId }.values.flatMap { it.take(4) }
                 .sortedBy { it.scheduledAt }.take(limit)
