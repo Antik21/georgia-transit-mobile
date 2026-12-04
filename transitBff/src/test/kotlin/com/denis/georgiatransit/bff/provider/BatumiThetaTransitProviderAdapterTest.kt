@@ -17,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertNull
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -512,7 +513,9 @@ class BatumiThetaTransitProviderAdapterTest {
             assertEquals(1, adapter.arrivals(stop.id, 5, "en").items.size)
 
             clock.advanceSeconds(5)
-            assertEquals(0, adapter.arrivals(stop.id, 5, "en").items.size)
+            val fallback = adapter.arrivals(stop.id, 5, "en").items.single()
+            assertNull(fallback.expectedAt)
+            assertEquals(14, fallback.headwayMinutes)
         }
     }
 

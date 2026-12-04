@@ -184,6 +184,8 @@ data class StopArrivalRowUi(
     val routeId: RouteId? = null,
     /** Uses the same projected style as an active line, vehicle badge, and sheet header badge. */
     val routeBadge: StopRouteBadgeUi? = null,
+    val scheduleTimes: List<String>? = null,
+    val headwayMinutes: Int? = null,
 )
 
 @Immutable

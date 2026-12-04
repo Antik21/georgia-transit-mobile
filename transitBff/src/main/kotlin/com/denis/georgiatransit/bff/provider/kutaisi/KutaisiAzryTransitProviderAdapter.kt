@@ -163,8 +163,27 @@ internal class KutaisiAzryTransitProviderAdapter(
                 source = if (predicted != null) ArrivalSource.OFFICIAL_REALTIME else ArrivalSource.SCHEDULE,
             )
         }.take(limit)
-        val source = if (items.any(Arrival::realtime)) ArrivalSource.OFFICIAL_REALTIME else ArrivalSource.SCHEDULE
-        return RealtimeArrivals(items, source, receivedAt, stale = false)
+        if (items.none(Arrival::realtime)) {
+            val dated = routesAtStop.values.flatten().flatMap { summary ->
+                val routeId = azryPublicId(PublicEntityType.Route, summary.id)
+                val route = catalog.rawRoute(routeId, language)
+                val times = try {
+                    schedule.upcoming(route, stop.id, receivedAt, language)
+                } catch (failure: com.denis.georgiatransit.bff.provider.ProviderFailure) {
+                    if (items.none { it.routeId == routeId }) throw failure
+                    emptyList()
+                }
+                times.map { instant ->
+                    Arrival(stopId = stopId, routeId = routeId, headsign = azryText(summary.shortName),
+                        scheduledAt = instant.toString(), realtime = false, cancelled = false, source = ArrivalSource.SCHEDULE)
+                }
+            }
+            val timetable = (dated + items).distinctBy { it.routeId to it.scheduledAt?.take(16) }
+                .sortedBy { it.scheduledAt }.groupBy { it.routeId }.values.flatMap { it.take(4) }
+                .sortedBy { it.scheduledAt }.take(limit)
+            return RealtimeArrivals(timetable, ArrivalSource.SCHEDULE, receivedAt, stale = false)
+        }
+        return RealtimeArrivals(items, ArrivalSource.OFFICIAL_REALTIME, receivedAt, stale = false)
     }
 
     override suspend fun journeys(query: JourneyQuery): Nothing =

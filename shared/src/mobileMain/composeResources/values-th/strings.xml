@@ -242,4 +242,5 @@
     <string name="language_title">ภาษาของแอป</string>
     <string name="language_system_default">ค่าเริ่มต้นของระบบ</string>
     <string name="language_apply">สมัคร</string>
+    <string name="map_stop_arrivals_interval">ช่วงห่าง · %1$d นาที</string>
 </resources>

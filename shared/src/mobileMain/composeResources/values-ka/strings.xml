@@ -242,4 +242,5 @@
     <string name="language_title">აპის ენა</string>
     <string name="language_system_default">სისტემის ენა</string>
     <string name="language_apply">გამოყენება</string>
+    <string name="map_stop_arrivals_interval">ინტერვალი · %1$d წთ</string>
 </resources>

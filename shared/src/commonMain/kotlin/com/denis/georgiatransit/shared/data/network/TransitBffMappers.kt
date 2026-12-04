@@ -134,6 +134,7 @@ internal fun ArrivalDto.toDomain() = TransitArrival(
     expectedInMinutes = expectedInMinutes?.also { require(it >= 0) { "expectedInMinutes is invalid" } },
     realtime = realtime,
     cancelled = cancelled,
+    headwayMinutes = headwayMinutes?.also { require(it in 1..1440) },
     source = source.toDomain(),
 )
 

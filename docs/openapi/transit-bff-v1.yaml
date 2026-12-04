@@ -714,6 +714,7 @@ components:
         vehicleId: {$ref: '#/components/schemas/VehicleId'}
         tripId: {type: string}
         headsign: {$ref: '#/components/schemas/LocalizedText'}
+        headwayMinutes: {type: integer, minimum: 1, maximum: 1440, description: Published interval during service.}
         scheduledAt: {$ref: '#/components/schemas/UtcTimestamp'}
         expectedAt: {$ref: '#/components/schemas/UtcTimestamp'}
         expectedInMinutes: {type: integer, minimum: 0}

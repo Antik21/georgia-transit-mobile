@@ -245,4 +245,5 @@
     <string name="language_title">Язык приложения</string>
     <string name="language_system_default">Язык системы</string>
     <string name="language_apply">Применить</string>
+    <string name="map_stop_arrivals_interval">Интервал движения · %1$d мин</string>
 </resources>

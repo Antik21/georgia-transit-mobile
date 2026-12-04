@@ -96,6 +96,7 @@ internal class BatumiThetaTransitProviderAdapter(
     private val allBusesClient: BatumiAllBusesClient? = null,
     private val cityFeedPollInterval: Duration = Duration.ofSeconds(5),
     private val observability: BffObservability? = null,
+    timetableDirectory: java.nio.file.Path? = null,
 ) : CityTransitProviderAdapter, ProviderCircuitProtectedAdapter, AutoCloseable {
     init { require(activation.isActivated) { "Batumi Theta adapter requires explicit operator activation" } }
 
@@ -112,6 +113,7 @@ internal class BatumiThetaTransitProviderAdapter(
         availability = CityAvailability(CityReadiness.PRODUCTION_READY, CitySource.REVIEWED_ADAPTER),
     )
 
+    private val stopTimetables = BatumiStopTimetables(timetableDirectory)
     private var lastKnownGood: TimedCatalog? = null
     private val journeyPlanning = BatumiJourneyPlanning(
         BatumiCityId, BatumiProviderId, Duration.ofDays(BatumiCatalogLkgDays), BatumiLiveMaximumAge, BatumiGlobalFeedFreshAge,
@@ -240,6 +242,13 @@ internal class BatumiThetaTransitProviderAdapter(
         val snapshot = catalog()
         val stop = snapshot.stops.singleOrNull { it.id == stopId }
             ?: throw ProviderStopNotFound("The requested stop was not found")
+        val board = stopPredictions(snapshot, stop, limit)
+        return if (board.items.isEmpty() && !board.stale) {
+            stopTimetables.forStop(snapshot, stop, limit, board)
+        } else board
+    }
+
+    private suspend fun stopPredictions(snapshot: BatumiCatalog, stop: Stop, limit: Int): RealtimeArrivals {
         cityFeedWorker?.let {
             val global = globalSnapshot()
             return RealtimeArrivals(
@@ -317,6 +326,7 @@ internal class BatumiThetaTransitProviderAdapter(
     }
     override suspend fun walkingEstimate(query: WalkingQuery): WalkingEstimate = unavailable()
     override fun close() {
+        stopTimetables.close()
         cityFeedWorker?.close()
         routeArrivalWorkers.close()
         allBusesClient?.close()

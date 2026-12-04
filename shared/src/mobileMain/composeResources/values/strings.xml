@@ -243,4 +243,5 @@
     <string name="language_title">App language</string>
     <string name="language_system_default">System default</string>
     <string name="language_apply">Apply</string>
+    <string name="map_stop_arrivals_interval">Service interval · %1$d min</string>
 </resources>

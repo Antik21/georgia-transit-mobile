@@ -25,6 +25,9 @@ import com.denis.georgiatransit.bff.provider.ProviderCapabilityUnavailable
 import com.denis.georgiatransit.bff.provider.ProviderRouteNotFound
 import com.denis.georgiatransit.bff.provider.RealtimeArrivals
 import com.denis.georgiatransit.bff.provider.RealtimeVehicles
+import com.denis.georgiatransit.bff.provider.ProviderStopNotFound
+import com.denis.georgiatransit.bff.provider.timetable.BoardCity
+import com.denis.georgiatransit.bff.provider.timetable.PublishedStopBoard
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -51,7 +54,12 @@ internal class StaticCatalogAdapter(
     csv: Path,
     production: Boolean,
     private val catalog: StaticCatalog,
-) : CityTransitProviderAdapter {
+    timetableDirectory: Path? = null,
+) : CityTransitProviderAdapter, AutoCloseable {
+    private val timetable = PublishedStopBoard(when (catalog) {
+        StaticCatalog.Zugdidi -> BoardCity.Zugdidi
+        StaticCatalog.Borjomi -> BoardCity.Borjomi
+    }, timetableDirectory)
     private val names = CatalogNames(catalog.id)
     private val namespace = if (production) "static" else "fixture"
     override val telemetryProvider = if (production) catalog.provider else TelemetryProvider.FIXTURE
@@ -67,6 +75,7 @@ internal class StaticCatalogAdapter(
             vehiclePositions = false,
             officialArrivals = false,
             tripPlanning = false,
+            arrivals = production,
         ),
         availability = if (production) {
             CityAvailability(CityReadiness.PRODUCTION_READY, CitySource.REVIEWED_ADAPTER)
@@ -151,8 +160,14 @@ internal class StaticCatalogAdapter(
     override suspend fun vehicles(routeId: String, directionId: String?): RealtimeVehicles =
         throw ProviderCapabilityUnavailable("Vehicle positions are unavailable for ${catalog.id}")
 
-    override suspend fun arrivals(stopId: String, limit: Int, locale: String): RealtimeArrivals =
-        throw ProviderCapabilityUnavailable("Arrivals are unavailable for ${catalog.id}")
+    override suspend fun arrivals(stopId: String, limit: Int, locale: String): RealtimeArrivals {
+        if (!city.capabilities.arrivals) throw ProviderCapabilityUnavailable("Arrivals are unavailable for ${catalog.id}")
+        val stop = stopsById[stopId.substringAfterLast(':')]?.takeIf { it.id == stopId }
+            ?: throw ProviderStopNotFound("Stop was not found")
+        return timetable.arrivals(stop, stop.routeIds.map(routesById::getValue), limit)
+    }
+
+    override fun close() = timetable.close()
 
     override suspend fun journeys(query: JourneyQuery): List<Journey> =
         throw ProviderCapabilityUnavailable("Journey planning is unavailable for ${catalog.id}")

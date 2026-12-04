@@ -61,6 +61,22 @@ function send(response, payload, status = 200) {
 
 function arrivals() {
   const observedAt = new Date().toISOString();
+  if (process.env.STOP_ARRIVALS_FIXTURE_MODE === "schedule") {
+    return {
+      items: [10, 30, 50, 70].map(minutes => ({
+        stopId: stop.id,
+        routeId: route.id,
+        headsign: route.longName,
+        scheduledAt: new Date(Date.parse(observedAt) + minutes * 60_000).toISOString(),
+        realtime: false,
+        cancelled: false,
+        source: "SCHEDULE",
+      })),
+      source: "SCHEDULE",
+      observedAt,
+      stale: false,
+    };
+  }
   return {
     items: [{
       stopId: stop.id,

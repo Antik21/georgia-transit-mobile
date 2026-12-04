@@ -243,6 +243,7 @@ object NormalizedResponseValidator {
         }
         arrival.tripId?.let(::opaque)
         localized(arrival.headsign)
+        arrival.headwayMinutes?.let { if (it !in 1..1440 || arrival.source != ArrivalSource.SCHEDULE) invalid() }
         arrival.scheduledAt?.let(::timestamp)
         arrival.expectedAt?.let(::timestamp)
         arrival.expectedInMinutes?.let { if (it !in 0..1_440) invalid() }
