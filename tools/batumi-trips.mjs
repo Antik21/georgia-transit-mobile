@@ -66,6 +66,17 @@ const keyStops = {
   10: [["1452", "1008", "1002", "1080", "1408", "1801"], ["1798", "1407", "1283", "1085", "1001", "1452"]],
   16: [["1463", "1219", "1095", "1105", "1950", "1402"], ["1402", "1359", "1102", "1092", "1222", "1232"]],
 };
+const routeTenRussian = {
+  title: "Автобус №10 в Батуми — маршрут Аэропорт — Ботанический сад",
+  description: "Маршрут автобуса №10 в Батуми от аэропорта через центр до Ботанического сада. Остановки в обе стороны и ссылка на живую карту с ближайшими прибытиями.",
+  intro: "Автобус №10 связывает аэропорт Батуми, центр города, железнодорожный вокзал и Ботанический сад.",
+  map: "Открыть автобус №10 на живой карте",
+  directions: [
+    ["Из аэропорта через центр к Ботаническому саду", "Садитесь на остановке «Аэропорт» (1452). Для центра выходите у Драматического театра (1002), для Ботанического сада — на ул. Баги (1801)."],
+    ["От Ботанического сада через центр к аэропорту", "У сада садитесь на остановке «Ботанический сад» (1798), в центре — на остановке «Драматический театр» (1001). Конечная — «Аэропорт» (1452)."],
+  ],
+};
+
 export function tripPath(number, language) {
   return cityPagePath(`batumi-bus-${number}`, language);
 }
@@ -87,7 +98,8 @@ export function routePage(number, language, esc) {
   const c = copy[language];
   const lang = language === "zh-Hans" ? "zh" : language;
   const route = catalog.find(r => r.number === number);
-  const title = `${c.city} · ${c.bus}${number} · ${route.name[lang]}`;
+  const detail = number === "10" && language === "ru" ? routeTenRussian : undefined;
+  const title = detail?.title ?? `${c.city} · ${c.bus}${number} · ${route.name[lang]}`;
   const outbound = number === "10" ? 0 : 2;
   const sequence = orders[number];
   const turn = sequence.indexOf(turns[number]);
@@ -95,14 +107,21 @@ export function routePage(number, language, esc) {
   const second = sequence.slice(turn);
   const legs = number === "10" ? [second, first] : [first, second];
   const anchors = number === "10" ? ["garden", "airport"] : ["sarpi", "batumi"];
-  const description = c.rides[outbound];
+  const description = detail?.description ?? c.rides[outbound];
+  const backAnchor = detail ? "batumi-routes" : "how-to-get";
+  const arrivalHelp = detail ? `
+      <p>Чтобы узнать, когда подойдёт №10, откройте маршрут на карте и нажмите на свою остановку.</p>
+      <nav class="guide-jumps" aria-label="Направления маршрута">
+        <a href="#garden">Из аэропорта</a>
+        <a href="#airport">В аэропорт</a>
+      </nav>` : "";
   const main = `<div class="wrap route-detail">
-      <a href="${cityPagePath("batumi", language)}#how-to-get">← ${c.back}</a>
+      <a href="${cityPagePath("batumi", language)}#${backAnchor}">← ${c.back}</a>
       <h1>${esc(title)}</h1>
-      <p>${description}</p>
-      <a class="button city-guide__cta" href="https://app.geotransit.com.ge/?city=batumi&amp;route=${encodeURIComponent(route.id)}" data-analytics-platform="web">${c.map}</a>
+      <p>${esc(detail?.intro ?? description)}</p>
+      <a class="button city-guide__cta" href="https://app.geotransit.com.ge/?city=batumi&amp;route=${encodeURIComponent(route.id)}" data-analytics-platform="web">${esc(detail?.map ?? c.map)}</a>${arrivalHelp}
       <div class="trip-directions">${legs.map((codes, i) => `<section id="${anchors[i]}">
-        <h2>${c.directions[outbound + i]}</h2><p>${c.highlights}</p>
+        <h2>${esc(detail?.directions[i][0] ?? c.directions[outbound + i])}</h2>${detail ? `<p>${esc(detail.directions[i][1])}</p>` : ""}<p>${c.highlights}</p>
         <ol>${keyStops[number][i].map(code => `<li>${stopLabel(code, lang, esc)}</li>`).join("")}</ol>
         <details><summary>${c.list} (${codes.length})</summary>
           <ol>${codes.map(code => `<li>${stopLabel(code, lang, esc)}</li>`).join("")}</ol>

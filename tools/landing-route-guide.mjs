@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { tripPath } from "./batumi-trips.mjs";
 
 // Canonical route IDs and direction names from the production Transit BFF, 2026-11-25.
 const routeCatalogs = Object.fromEntries(["batumi", "kutaisi", "zugdidi"].map(city => [
@@ -45,9 +46,13 @@ export function routeGuide(city, language, escape) {
   const [batumiButton, batumiHeading, more, fare, batumiPrice, batumiPayment, decision, card, checked] = labels[language];
   const [button, heading, price, payment] = cityCopy[city]?.[language] ?? [batumiButton, batumiHeading, batumiPrice, batumiPayment];
   const map = `https://app.geotransit.com.ge/?city=${city}`;
-  const rows = routes.map(route => {
+  const featuredRoute = city === "batumi" && language === "ru" ? routes.find(route => route.number === "10") : undefined;
+  const orderedRoutes = featuredRoute ? [featuredRoute, ...routes.filter(route => route !== featuredRoute)] : routes;
+  const rows = orderedRoutes.map(route => {
     const name = route.name[language === "zh-Hans" ? "zh" : language];
-    return `<li><a href="${map}&amp;route=${encodeURIComponent(route.id)}"><b>${escape(route.number)}</b><span>${escape(name)}</span><span aria-hidden="true">↗</span></a></li>`;
+    const href = route === featuredRoute ? tripPath(route.number, language) : `${map}&amp;route=${encodeURIComponent(route.id)}`;
+    const arrow = route === featuredRoute ? "→" : "↗";
+    return `<li><a href="${href}"><b>${escape(route.number)}</b><span>${escape(name)}</span><span aria-hidden="true">${arrow}</span></a></li>`;
   });
   const paymentSource = language === "ru" ? "https://visitbatumi.com/ru/munitsipalnyi-transport-666" : "https://visitbatumi.com/en/public-transport-981";
   const html = `<div class="wrap route-guide">

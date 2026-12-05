@@ -207,6 +207,8 @@ a { color: var(--link); }
 .city-hero__copy p { max-width: 34em; margin-top: 18px; color: var(--muted); font-size: clamp(17px, 2vw, 21px); }
 .city-hero__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 24px; }
 .city-hero__actions a { font-weight: 700; text-underline-offset: 4px; }
+.guide-jumps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; }
+.guide-jumps a { font-weight: 600; text-underline-offset: 4px; }
 .city-guide__cta { background: var(--link); color: var(--surface); }
 .city-hero[data-city="zugdidi"] .city-hero__copy p,
 .city-hero[data-city="zugdidi"] .city-hero__actions a:not(.button) { color: var(--hero-muted); }
