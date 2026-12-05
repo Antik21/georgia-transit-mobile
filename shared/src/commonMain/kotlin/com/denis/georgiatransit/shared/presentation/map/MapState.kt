@@ -170,7 +170,7 @@ data class StopArrivalsSheetUi(
     val pageSource: ArrivalSourceUi? = null,
     /** Separate from page/source state: stale data must never appear current. */
     val isStale: Boolean = false,
-    /** Kept separate so a poll retains the rendered header and row order. */
+    /** Feedback for a manual retry when there are no rows to keep on screen. */
     val isRefreshing: Boolean = false,
 )
 
