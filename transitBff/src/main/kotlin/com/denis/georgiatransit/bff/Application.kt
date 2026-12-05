@@ -222,18 +222,7 @@ fun Application.transitBffModule(config: BffConfig = BffConfig.fromEnvironment()
         audit = environment.log::info,
         capabilityTelemetryObserver = observability::recordCapabilitySnapshot,
     ).also(RuntimeCapabilityControl::start)
-    adapters.filterIsInstance<BatumiThetaTransitProviderAdapter>().forEach { adapter ->
-        adapter.startGlobalFeed(
-            enabled = {
-                capabilityControl.current().cities[KnownCityIds.Batumi]?.city?.capabilities?.let { capabilities ->
-                    capabilities.vehiclePositions || capabilities.arrivals
-                } == true
-            },
-            onSchemaFailure = { capability ->
-                capabilityControl.observeSchemaDrift(KnownCityIds.Batumi, capability)
-            },
-        )
-    }
+    adapters.filterIsInstance<BatumiThetaTransitProviderAdapter>().forEach { it.startLiveFeed(capabilityControl) }
     adapters.filterIsInstance<KutaisiAzryTransitProviderAdapter>().forEach { adapter ->
         adapter.startJourneyPlanning(
             enabled = { capabilityControl.current().cities[KnownCityIds.Kutaisi]?.city?.capabilities?.tripPlanning == true },

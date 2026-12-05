@@ -66,3 +66,5 @@ Direct mobile product analytics with a shared event catalog are recorded in
 [ADR 0033](0033-native-amplitude.md).
 Stop timetable sources and server storage are recorded in
 [ADR 0034](0034-stop-timetables.md).
+Automatic recovery for Batumi live data is recorded in
+[ADR 0035](0035-batumi-live-auto-recovery.md).

@@ -744,7 +744,7 @@ private fun fixtureAdapter(capabilityValues: CityCapabilities = capabilities()):
     city = FakeAdapter().city.copy(capabilities = capabilityValues, availability = fixtureAvailability),
 )
 
-private fun batumiProductionAdapter(): FakeAdapter = FakeAdapter(
+internal fun batumiProductionAdapter(): FakeAdapter = FakeAdapter(
     city = FakeAdapter().city.copy(
         id = "batumi",
         capabilities = batumiProductionCapabilities,
@@ -783,7 +783,7 @@ private class MutableSnapshotSource(initial: EffectiveCapabilitySnapshot) : Capa
     override fun close() = Unit
 }
 
-private data class ControlFiles(
+internal data class ControlFiles(
     val rootDirectory: Path,
     val controlPath: Path,
     val stateDirectory: Path,
@@ -841,7 +841,7 @@ private data class ControlFiles(
     }
 }
 
-private fun withControlFiles(block: (ControlFiles) -> Unit) {
+internal fun withControlFiles(block: (ControlFiles) -> Unit) {
     val parent = Path.of("build/capability-control-tests").toAbsolutePath()
     Files.createDirectories(parent)
     val root = Files.createTempDirectory(parent, "case-", PosixFilePermissions.asFileAttribute(privateDirectoryPermissions))
@@ -860,7 +860,7 @@ private fun withControlFiles(block: (ControlFiles) -> Unit) {
     }
 }
 
-private fun capabilityDocument(
+internal fun capabilityDocument(
     revision: String,
     enabled: Boolean = true,
     availability: CityAvailability = fixtureAvailability,
@@ -878,7 +878,7 @@ private fun capabilityDocument(
     }
     """.trimIndent()
 
-private fun cityDocument(
+internal fun cityDocument(
     cityId: String,
     enabled: Boolean = true,
     availability: CityAvailability = fixtureAvailability,
