@@ -526,6 +526,8 @@ body { background: var(--background); color: var(--ink); }
 .arrival-details { display: grid; flex: 1 1 auto; min-inline-size: 0; gap: 3px; }
 .arrival-destination { overflow-wrap: anywhere; font-size: 0.9rem; font-weight: 650; }
 .arrival-source { color: var(--muted); font-size: 0.74rem; }
+.arrivals-heading { display: grid; gap: 4px; }
+.arrivals-heading .arrival-source { margin: 0; }
 .panel-subheading { margin: 0; color: var(--muted); font-size: 0.8rem; font-weight: 650; }
 .stop-routes { display: grid; gap: 8px; }
 .stop-route-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -533,7 +535,7 @@ body { background: var(--background); color: var(--ink); }
 .stop-route-chip[data-selected="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; }
 .route-number { flex: none; min-inline-size: 34px; padding: 5px 7px; border-radius: 8px; background: var(--tint); color: var(--primary); text-align: center; font-size: 0.82rem; font-weight: 730; }
 .arrival-time { flex: none; max-inline-size: 34%; color: var(--ink); text-align: end; font-size: 0.86rem; font-weight: 730; font-variant-numeric: tabular-nums; }
-.arrival-time[data-kind="schedule"] { max-inline-size: 70%; white-space: pre-wrap; }
+.arrival-time[data-kind="schedule"] { flex: 1; min-inline-size: 0; max-inline-size: none; white-space: pre-wrap; }
 .arrival-time[data-kind="arriving"] { color: var(--arrival); }
 .arrival-time[data-kind="unavailable"] { color: var(--muted); font-size: 0.74rem; font-weight: 500; }
 

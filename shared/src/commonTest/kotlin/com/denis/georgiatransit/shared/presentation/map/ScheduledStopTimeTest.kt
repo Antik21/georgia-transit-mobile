@@ -64,7 +64,7 @@ class ScheduledStopTimeTest {
         val scheduleRow = mapper.withArrivalPage(
             StopArrivalsSheetUi(stop.id, "Central"), schedulePage, TransitFreshness.Network,
         ).rows.single()
-        assertEquals(listOf("13:00", "13:08", "20.11 00:05"), scheduleRow.scheduleTimes)
+        assertEquals(listOf("13:00", "13:08", "00:05"), scheduleRow.scheduleTimes)
 
         assertEquals(null, scheduleRow.headwayMinutes)
         val intervalOnly = schedulePage.copy(items = listOf(scheduled.copy(scheduledAt = null)))

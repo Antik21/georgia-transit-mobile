@@ -400,12 +400,14 @@ class StopArrivalsMapViewModelTest {
     fun pollingIsVisibleOnlySequentialAndUsesTwentySecondCadence() = runTest {
         val fixture = fixture()
         fixture.arrivalResults += data(page(fixture.stopA, listOf(arrival(fixture.stopA, fixture.routeA, 1, ArrivalSource.Schedule))))
-        fixture.arrivalResults += data(page(fixture.stopA, listOf(arrival(fixture.stopA, fixture.routeA, 2, ArrivalSource.Schedule))))
 
         withOpenedSheet(fixture) { viewModel, _ ->
             assertEquals(1, fixture.arrivalsRequests)
             assertEquals(1, fixture.maxConcurrentArrivalRequests)
             val cameraAfterOpen = requireNotNull(viewModel.container.stateFlow.value.renderState).camera
+            val loadedSheet = requireNotNull(viewModel.container.stateFlow.value.stopArrivalsSheet)
+            val nextArrivals = CompletableDeferred<TransitLoadResult<ArrivalPage>>()
+            fixture.arrivalResponder = { nextArrivals.await() }
             advanceTimeBy(19_999)
             runCurrent()
             assertEquals(1, fixture.arrivalsRequests)
@@ -413,6 +415,10 @@ class StopArrivalsMapViewModelTest {
             runCurrent()
             assertEquals(2, fixture.arrivalsRequests)
             assertEquals(1, fixture.maxConcurrentArrivalRequests)
+            assertEquals(loadedSheet, viewModel.container.stateFlow.value.stopArrivalsSheet)
+            nextArrivals.complete(data(page(fixture.stopA, listOf(arrival(fixture.stopA, fixture.routeA, 2, ArrivalSource.Schedule)))))
+            runCurrent()
+            assertEquals(StopArrivalTimeUi.Minutes(2), viewModel.container.stateFlow.value.stopArrivalsSheet?.rows?.single()?.time)
             assertEquals(cameraAfterOpen, requireNotNull(viewModel.container.stateFlow.value.renderState).camera)
 
             viewModel.dispatchAction(Action.RealtimeVisibilityChanged(false))
