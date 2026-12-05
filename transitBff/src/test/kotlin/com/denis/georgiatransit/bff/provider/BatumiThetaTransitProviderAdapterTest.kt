@@ -136,7 +136,7 @@ class BatumiThetaTransitProviderAdapterTest {
         val catalog = BatumiThetaCatalogParser.parse(fixture(true), observedAt)
         val payload =
             """{"data":{"r1":[{"Name":"private","Lat":41.64,"Lon":41.65}],"new-route":[]},"updatedAt":1}"""
-        val parsed = BatumiAllBusesParser.parse(payload, catalog, observedAt)
+        val parsed = BatumiAllBusesParser.parse(payload, catalog, observedAt).generation.vehiclesByRoute
         assertEquals(1, parsed.size)
         assertEquals(1, parsed.getValue(catalog.routes.single().id).size)
         assertTrue(!parsed.getValue(catalog.routes.single().id).single().vehicle.id.contains("private"))

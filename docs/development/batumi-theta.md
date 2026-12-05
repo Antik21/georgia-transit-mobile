@@ -31,6 +31,13 @@ both sources. Transition logs use `batumi_live_source_changed`. The feed omits u
 from logs and cache. Upstream `Name` becomes a short-lived namespaced vehicle ID.
 [Failover decision and loopback test](../adr/0027-batumi-theta-live-failover.md)
 
+When repeated schema errors latch an operator-enabled live capability, the BFF
+checks BatBus every ten minutes. Recovery requires two validated snapshots
+from successive checks with fresh, advancing BatBus update times. BFF clears only
+the eligible Batumi latches and logs `capability_control event=batumi_live_recovered`.
+Operator-disabled features stay disabled.
+[Automatic recovery decision](../adr/0035-batumi-live-auto-recovery.md)
+
 `officialArrivals` remains false. `arrivals=true` means only that the BFF can sometimes supply a
 `CLIENT_ESTIMATE`; empty arrival lists are expected whenever status projection is unavailable.
 There is no schedule, official ETA, public vehicle number, timestamp, bearing, or

@@ -6,6 +6,7 @@ import com.denis.georgiatransit.bff.api.CityCapabilities
 import com.denis.georgiatransit.bff.api.CityNotFound
 import com.denis.georgiatransit.bff.api.CityReadiness
 import com.denis.georgiatransit.bff.api.CitySource
+import com.denis.georgiatransit.bff.api.KnownCityIds
 import com.denis.georgiatransit.bff.config.BffConfig
 import com.denis.georgiatransit.bff.config.BffConfigurationException
 import com.denis.georgiatransit.bff.config.RuntimeMode
@@ -38,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -45,13 +47,14 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private const val MaximumCapabilityDocumentBytes = 65_536L
+internal const val MaximumCapabilityDocumentBytes = 65_536L
 private const val MaximumJsonNestingDepth = 64
-private val revisionPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+internal val revisionPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 private val digestPattern = Regex("[0-9a-f]{64}")
 private val temporaryFilePrefixPattern = Regex("[a-z-]{3,32}")
+private val BatumiLiveCapabilities = setOf(TelemetryCapability.VEHICLE_POSITIONS, TelemetryCapability.ARRIVALS)
 
-private val controlJson = Json {
+internal val controlJson = Json {
     encodeDefaults = true
     explicitNulls = false
     ignoreUnknownKeys = false
@@ -118,6 +121,7 @@ class RuntimeCapabilityControl(
     private val started = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val generation = AtomicLong(0)
+    private val batumiRecoveryGeneration = MutableStateFlow<Long?>(null)
     private val initialSnapshot = initialSnapshot()
     private val baseCities = AtomicReference(initialSnapshot.cities)
     private val snapshot = AtomicReference(initialSnapshot)
@@ -201,6 +205,40 @@ class RuntimeCapabilityControl(
         }
         outcome.telemetrySnapshot?.let(::publishCapabilityTelemetry)
         return outcome.latched
+    }
+
+    internal fun startBatumiLiveRecovery(fetchFreshTimestamp: suspend () -> Instant) {
+        scope.launch {
+            runBatumiLiveRecovery(batumiRecoveryGeneration, fetchFreshTimestamp, ::recoverBatumiLiveFeed)
+        }
+    }
+
+    internal fun recoverBatumiLiveFeed(confirmedGeneration: Long) {
+        if (closed.get()) return
+        // Apply any operator document published during the probes before considering recovery.
+        reloadConfiguredDocument()
+        val telemetrySnapshot = synchronized(this) {
+            if (closed.get() || batumiRecoveryGeneration.value != confirmedGeneration) return@synchronized null
+            val interlocks = schemaInterlocks ?: return@synchronized null
+            val cities = baseCities.get()
+            val allowed = allowedBatumiLiveCapabilities(cities)
+            try {
+                if (!interlocks.clear(KnownCityIds.Batumi, allowed)) return@synchronized null
+            } catch (_: Exception) {
+                audit("capability_control event=batumi_live_recovery_failed classification=durability_failure")
+                return@synchronized null
+            }
+            val revision = snapshot.get().revision
+            publishSnapshot(revision, cities).also {
+                audit("capability_control event=batumi_live_recovered revision=$revision generation=${it.generation}")
+            }
+        }
+        telemetrySnapshot?.let(::publishCapabilityTelemetry)
+    }
+
+    private fun allowedBatumiLiveCapabilities(cities: Map<String, EffectiveCity>): Set<TelemetryCapability> {
+        val capabilities = cities[KnownCityIds.Batumi]?.city?.capabilities ?: return emptySet()
+        return BatumiLiveCapabilities.filterTo(mutableSetOf(), capabilities::capabilityEnabled)
     }
 
     override fun isSchemaInterlocked(cityId: String, capability: TelemetryCapability): Boolean =
@@ -414,6 +452,10 @@ class RuntimeCapabilityControl(
         )
         val telemetrySnapshot = capabilityTelemetrySnapshot(effectiveSnapshot, overlay.latches)
         snapshot.set(effectiveSnapshot)
+        val allowedBatumiLive = allowedBatumiLiveCapabilities(cities)
+        batumiRecoveryGeneration.value = nextGeneration.takeIf {
+            overlay.latches.any { key -> key.cityId == KnownCityIds.Batumi && key.capability in allowedBatumiLive }
+        }
         return telemetrySnapshot
     }
 
@@ -510,7 +552,7 @@ private data class CityCapabilityControl(
 )
 
 @Serializable
-private data class SchemaInterlockAcknowledgement(
+internal data class SchemaInterlockAcknowledgement(
     val cityId: String,
     val capability: String,
 )
@@ -527,141 +569,8 @@ private fun validateSchemaInterlockAcknowledgements(
     if (acknowledged.distinct().size != acknowledged.size) invalidControlDocument()
 }
 
-private fun String.toTelemetryCapabilityOrNull(): TelemetryCapability? =
+internal fun String.toTelemetryCapabilityOrNull(): TelemetryCapability? =
     TelemetryCapability.entries.firstOrNull { it.wireValue == this }
-
-/**
- * Durable, bounded overlay owned by the capability-control authority. Only synthetic probe
- * schema classifications are allowed to add a latch. Operators clear one only in a newer
- * capability-control revision carrying an explicit matching acknowledgement.
- */
-private class SchemaDriftInterlocks(
-    private val stateDirectory: Path?,
-    private val failureThreshold: Int,
-    private val windowSeconds: Long,
-) {
-    private val lock = Any()
-    private val observations = mutableMapOf<SchemaInterlockKey, ArrayDeque<Instant>>()
-    private var latches: Map<SchemaInterlockKey, SchemaInterlockLatch> = emptyMap()
-    private val statePath: Path? = stateDirectory?.resolve("schema-interlocks.json")
-
-    fun load() = synchronized(lock) {
-        val path = statePath ?: return@synchronized
-        SecureCapabilityFiles.requirePrivateDirectory(requireNotNull(path.parent))
-        if (!Files.exists(path, NOFOLLOW_LINKS)) return@synchronized
-        val rawState = SecureCapabilityFiles.readPrivateRegularFile(path, MaximumCapabilityDocumentBytes)
-        // Serialized state is operator-impacting durable control data too: reject duplicate
-        // member names before kotlinx.serialization can collapse one and silently lose a latch.
-        DuplicateJsonKeyDetector(rawState).validate()
-        val stored = controlJson.decodeFromString<SchemaInterlockState>(rawState)
-        if (stored.latches.size > MaximumSchemaInterlockLatches) invalidControlDocument()
-        val loaded = stored.latches.associate { record ->
-            val key = SchemaInterlockKey(record.cityId, record.capability.toTelemetryCapabilityOrNull() ?: invalidControlDocument())
-            if (!revisionPattern.matches(record.latchedRevision)) invalidControlDocument()
-            key to SchemaInterlockLatch(record.latchedRevision)
-        }
-        if (loaded.size != stored.latches.size) invalidControlDocument()
-        latches = loaded.toSortedMap()
-    }
-
-    fun observe(cityId: String, capability: TelemetryCapability, revision: String): Boolean = synchronized(lock) {
-        val key = SchemaInterlockKey(cityId, capability)
-        if (key in latches) return@synchronized false
-        val now = Instant.now()
-        val timestamps = observations.getOrPut(key, ::ArrayDeque)
-        while (timestamps.firstOrNull()?.let { java.time.Duration.between(it, now).seconds >= windowSeconds } == true) {
-            timestamps.removeFirst()
-        }
-        timestamps.addLast(now)
-        if (timestamps.size < failureThreshold) return@synchronized false
-        val updated = (latches + (key to SchemaInterlockLatch(revision))).toSortedMap()
-        persist(updated)
-        latches = updated
-        observations.remove(key)
-        true
-    }
-
-    /**
-     * Recovery is callable only for a newly accepted control document. Startup restore and
-     * historical rollback intentionally retain latches, regardless of acknowledgements they hold.
-     */
-    fun recoverAcknowledgedOnAcceptedRevision(
-        revision: String,
-        acknowledgements: List<SchemaInterlockAcknowledgement>,
-    ) = synchronized(lock) {
-        val acknowledgementKeys = acknowledgements.map { acknowledgement ->
-            SchemaInterlockKey(
-                acknowledgement.cityId,
-                acknowledgement.capability.toTelemetryCapabilityOrNull() ?: invalidControlDocument(),
-            )
-        }.toSet()
-        val updated = latches.filter { (key, latch) ->
-            key !in acknowledgementKeys || latch.latchedRevision == revision
-        }.toSortedMap()
-        if (updated != latches) {
-            persist(updated)
-            latches = updated
-        }
-    }
-
-    fun overlay(cities: Map<String, EffectiveCity>): SchemaInterlockOverlay = synchronized(lock) {
-        val currentLatches = latches.keys.toSet()
-        val overlaidCities = currentLatches.fold(cities) { current, key ->
-            val city = current[key.cityId] ?: return@fold current
-            current + (key.cityId to city.copy(city = city.city.copy(capabilities = city.city.capabilities.disabled(key.capability))))
-        }.toSortedMap()
-        SchemaInterlockOverlay(overlaidCities, currentLatches)
-    }
-
-    fun isLatched(cityId: String, capability: TelemetryCapability): Boolean = synchronized(lock) {
-        SchemaInterlockKey(cityId, capability) in latches
-    }
-
-    private fun persist(updated: Map<SchemaInterlockKey, SchemaInterlockLatch>) {
-        val path = statePath ?: return
-        SecureCapabilityFiles.requirePrivateDirectory(requireNotNull(path.parent))
-        SecureCapabilityFiles.atomicWritePrivateFile(
-            target = path,
-            content = controlJson.encodeToString(
-                SchemaInterlockState(
-                    latches = updated.entries.map { (key, latch) ->
-                        SchemaInterlockRecord(key.cityId, key.capability.wireValue, latch.latchedRevision)
-                    },
-                ),
-            ),
-            temporaryPrefix = "schema-interlock-",
-        )
-    }
-
-    private companion object {
-        const val MaximumSchemaInterlockLatches = 64
-    }
-}
-
-private data class SchemaInterlockOverlay(
-    val cities: Map<String, EffectiveCity>,
-    val latches: Set<SchemaInterlockKey>,
-)
-
-private data class SchemaInterlockKey(
-    val cityId: String,
-    val capability: TelemetryCapability,
-) : Comparable<SchemaInterlockKey> {
-    override fun compareTo(other: SchemaInterlockKey): Int =
-        compareValuesBy(this, other, SchemaInterlockKey::cityId, { it.capability.wireValue })
-}
-
-private data class SchemaInterlockLatch(val latchedRevision: String)
-
-@Serializable
-private data class SchemaInterlockState(val latches: List<SchemaInterlockRecord>)
-
-@Serializable
-private data class SchemaInterlockRecord(
-    val cityId: String,
-    val capability: String,
-    val latchedRevision: String,
-)
 
 private fun CityCapabilities.capabilityEnabled(capability: TelemetryCapability): Boolean = when (capability) {
     TelemetryCapability.ROUTES -> routes
@@ -671,16 +580,6 @@ private fun CityCapabilities.capabilityEnabled(capability: TelemetryCapability):
     TelemetryCapability.ARRIVALS -> arrivals
     TelemetryCapability.SCHEDULES -> schedules
     TelemetryCapability.TRIP_PLANNING -> tripPlanning
-}
-
-private fun CityCapabilities.disabled(capability: TelemetryCapability): CityCapabilities = when (capability) {
-    TelemetryCapability.ROUTES -> copy(routes = false)
-    TelemetryCapability.STOPS -> copy(stops = false)
-    TelemetryCapability.ROUTE_GEOMETRY -> copy(routeGeometry = false)
-    TelemetryCapability.VEHICLE_POSITIONS -> copy(vehiclePositions = false)
-    TelemetryCapability.ARRIVALS -> copy(arrivals = false, officialArrivals = false)
-    TelemetryCapability.SCHEDULES -> copy(schedules = false)
-    TelemetryCapability.TRIP_PLANNING -> copy(tripPlanning = false)
 }
 
 private val developmentFixtureAvailability = CityAvailability(
@@ -722,7 +621,7 @@ private fun fingerprint(value: String): String =
         .digest(value.toByteArray(StandardCharsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
 
-private fun invalidControlDocument(): Nothing = throw CapabilityControlException()
+internal fun invalidControlDocument(): Nothing = throw CapabilityControlException()
 
 private class CapabilityControlException : IllegalArgumentException("Invalid capability control document")
 
@@ -731,7 +630,7 @@ private class CapabilityControlException : IllegalArgumentException("Invalid cap
  * names would otherwise be collapsed before validation. This small parser rejects them at every
  * nesting level before the strict serializer decodes the allowed schema.
  */
-private class DuplicateJsonKeyDetector(private val source: String) {
+internal class DuplicateJsonKeyDetector(private val source: String) {
     private var index = 0
 
     fun validate() {
@@ -951,7 +850,7 @@ private val WritableByGroupOrOther = setOf(
  * permission metadata. Filesystem security is a deployment boundary, so unavailable metadata or
  * a symlink is treated as an invalid control update rather than as a permissive fallback.
  */
-private object SecureCapabilityFiles {
+internal object SecureCapabilityFiles {
     private val processOwner = try {
         FileSystems.getDefault().userPrincipalLookupService.lookupPrincipalByName(System.getProperty("user.name"))
     } catch (_: Exception) {

@@ -69,8 +69,8 @@ import org.slf4j.LoggerFactory
 
 private const val BatumiCityId = KnownCityIds.Batumi
 private const val BatumiProviderId = "theta"
-private const val BatumiMaximumBodyBytes = 2 * 1024 * 1024
-private const val BatumiMaximumRoutes = 128
+internal const val BatumiMaximumBodyBytes = 2 * 1024 * 1024
+internal const val BatumiMaximumRoutes = 128
 private const val BatumiMaximumStops = 2_000
 private const val BatumiMaximumStringBytes = 512
 private const val BatumiMaximumVehicles = 128
@@ -79,7 +79,7 @@ private val BatumiCatalogRefreshTtl = Duration.ofMinutes(10)
 private val BatumiFailedRefreshCooldown = Duration.ofSeconds(20)
 private val BatumiLiveCacheTtl = Duration.ofSeconds(4)
 internal val BatumiLiveMaximumAge = Duration.ofSeconds(60)
-private val BatumiGlobalFeedFreshAge = Duration.ofSeconds(15)
+internal val BatumiGlobalFeedFreshAge = Duration.ofSeconds(15)
 private val BatumiJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private val BatumiFeedLog = LoggerFactory.getLogger("TransitBff.BatumiFeed")
 
@@ -169,6 +169,9 @@ internal class BatumiThetaTransitProviderAdapter(
             }
         }
     }
+
+    internal suspend fun fetchBatBusRecoverySnapshot(): Instant =
+        fetchValidatedBatBusSnapshot(requireNotNull(allBusesClient), catalog(), clock).requireFreshSourceTimestamp()
 
     private suspend fun catalog(): BatumiCatalog = catalogMutex.withLock {
         val now = clock.instant()
@@ -845,38 +848,6 @@ internal object BatumiThetaLiveParser {
     } ?: invalid()
     private fun inBatumi(lat: Double, lon: Double) = lat.isFinite() && lon.isFinite() && lat in 41.45..41.85 && lon in 41.40..41.95
     private fun invalid(): Nothing = throw ProviderNormalizedSchemaFailure("Batumi live schema validation failed")
-}
-
-/** Defensive parser for the bulk BatBus live envelope; unknown route keys are ignored. */
-internal object BatumiAllBusesParser {
-    fun parse(payload: String, catalog: BatumiCatalog, observedAt: Instant): Map<String, List<BatumiLiveVehicle>> {
-        if (payload.toByteArray(StandardCharsets.UTF_8).size > BatumiMaximumBodyBytes) invalid()
-        val root = try {
-            BatumiJson.parseToJsonElement(payload) as? JsonObject ?: invalid()
-        } catch (_: Exception) {
-            invalid()
-        }
-        val data = root["data"] as? JsonObject ?: invalid()
-        if (data.size > BatumiMaximumRoutes) invalid()
-        val normalizedByRaw = catalog.rawRouteIds.entries.associate { (normalized, raw) -> raw to normalized }
-        var totalVehicles = 0
-        val result = mutableMapOf<String, List<BatumiLiveVehicle>>()
-        data.forEach { (rawRouteId, records) ->
-            val normalizedRouteId = normalizedByRaw[rawRouteId] ?: return@forEach
-            val route = catalog.route(normalizedRouteId)
-            val vehicles = BatumiThetaLiveParser.parse(
-                payload = JsonObject(mapOf("data" to records)).toString(),
-                route = route,
-                observedAt = observedAt,
-            )
-            totalVehicles += vehicles.size
-            if (totalVehicles > BatumiMaximumGlobalVehicles) invalid()
-            result[normalizedRouteId] = vehicles
-        }
-        return catalog.routes.associate { route -> route.id to result[route.id].orEmpty() }
-    }
-
-    private fun invalid(): Nothing = throw ProviderNormalizedSchemaFailure("Batumi global live schema validation failed")
 }
 
 internal data class RouteStop(val stop: Stop, val status: Int, val order: Int)

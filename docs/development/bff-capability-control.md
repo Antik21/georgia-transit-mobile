@@ -98,10 +98,11 @@ catalog, an operator can use the mutually exclusive AZRY activation and its
 field. It may contain bounded normalized entries such as
 `{"cityId":"tbilisi","capability":"arrivals"}`. It never carries a provider
 URL, stop ID, probe target, credential, request detail, or free-form note. A
-new revision with a matching acknowledgement is the only way to clear that
-city/capability's durable synthetic-probe schema-drift latch; a restart never
-clears it. See [bff-observability.md](bff-observability.md) for the required
-evidence and recovery sequence.
+new revision with a matching acknowledgement clears that city/capability's
+durable schema-drift latch. A restart retains latches. Batumi's live recovery
+can also clear its own latches after validating fresh data from BatBus. See
+[the manual recovery sequence](bff-observability.md) and
+[Batumi automatic recovery](../adr/0035-batumi-live-auto-recovery.md).
 
 The reviewed TTC Tbilisi adapter has a disabled-by-default operator template at
 [`ttc-capability-control.example.json`](../../transitBff/ttc-capability-control.example.json).
@@ -181,9 +182,9 @@ through the control path and let the BFF maintain the bounded index.
 
 A startup `restored` snapshot and a historical `rollback` may restore ordinary
 capability configuration, but they never clear a durable schema-interlock latch,
-even if the older document contains an acknowledgement. Only a newly accepted
-control revision after the latch, with its exact explicit acknowledgement, can
-clear that latch. The BFF emits a fixed `schema_interlock_recovery_skipped`
+even if the older document contains an acknowledgement. Manual recovery requires
+a newly accepted control revision after the latch with its exact acknowledgement.
+The BFF emits a fixed `schema_interlock_recovery_skipped`
 audit event for restored/rollback transitions; it contains only event,
 transition, and revision fields.
 
