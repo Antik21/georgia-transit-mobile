@@ -1,4 +1,4 @@
-import { translations } from "./locales.js";
+import { commonPageLanguage, translations } from "./locales.js";
 
 const preferenceKey = "gt-landing-analytics";
 const deviceKey = "gt-landing-analytics-device";
@@ -70,7 +70,7 @@ export function trackLandingLanguage(language) {
   }
 }
 
-function createConsentPanel(copy) {
+function createConsentPanel(copy, language) {
   const panel = document.createElement("aside");
   panel.id = "analytics-choice";
   panel.className = "analytics-choice";
@@ -92,7 +92,7 @@ function createConsentPanel(copy) {
     actions.append(button);
   }
   const policy = document.createElement("a");
-  policy.href = `/privacy.html?lang=${document.documentElement.lang}`;
+  policy.href = `/privacy.html?lang=${language}`;
   policy.textContent = copy.privacy;
   actions.append(policy);
   panel.append(title, summary, actions);
@@ -101,7 +101,8 @@ function createConsentPanel(copy) {
 
 export function initLandingAnalytics() {
   const settings = document.querySelector("#analytics-settings");
-  const panel = createConsentPanel(translations[document.documentElement.lang]);
+  const language = document.documentElement.lang;
+  const panel = createConsentPanel(translations[language], commonPageLanguage(language));
   let viewed = false;
   const view = () => {
     if (preference === "allowed" && !viewed) {

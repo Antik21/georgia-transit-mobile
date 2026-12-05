@@ -143,6 +143,12 @@ class ProductAnalyticsRouteTest {
             Triple(view, "landing_page_viewed", """{"language":"fr"}"""),
             Triple(language, "landing_language_changed", """{"language":"fr","previous_language":"en"}"""),
             Triple(click, "landing_platform_clicked", """{"language":"fr","target_platform":"telegram_mini_app"}"""),
+            Triple(view.copy(language = "ar"), "landing_page_viewed", """{"language":"ar"}"""),
+            Triple(
+                language.copy(language = "uk", previousLanguage = "ar"),
+                "landing_language_changed",
+                """{"language":"uk","previous_language":"ar"}""",
+            ),
         )
         for ((interaction, eventType, properties) in cases) {
             val request = AnalyticsRequest("landing", DeviceId, 1_000, 1_100, landing = interaction)

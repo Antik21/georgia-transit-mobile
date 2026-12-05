@@ -2,7 +2,10 @@
 
 Geo Transit’s static landing page covers Batumi, Kutaisi, Zugdidi and Borjomi. New visitors see English by
 default. The selector saves the chosen language and opens its shareable page. Existing `?lang=`
-links are supported. Available languages are English, Georgian, Russian, Simplified Chinese, French, German and Thai. Light and dark themes follow the system until changed with the header button.
+links are supported. English, Georgian, Russian, Simplified Chinese, French, German and Thai are
+available across the site. The home page and Batumi guides are also available in Arabic and
+Ukrainian. From those versions, other city guides and the privacy policy link to English. Light
+and dark themes follow the system until changed with the header button.
 
 ## Run locally
 
