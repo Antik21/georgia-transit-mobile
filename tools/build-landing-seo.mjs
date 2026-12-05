@@ -92,7 +92,7 @@ function phone(platform, asset, alt) {
 
 function renderCity(city, language, paths) {
   if (city === "borjomi") return guideShell(city, language, paths, borjomiCityPage(language, escapeHtml));
-  const { heading, title, description, intro, sections, imageAlt, serviceLink } = cityCopy[language][city];
+  const { heading, title, description, intro, sections, imageAlt, serviceLink, quickLinks } = cityCopy[language][city];
   const copy = translations[language];
   const esc = escapeHtml;
   const screens = cityScreens[city];
@@ -109,6 +109,11 @@ function renderCity(city, language, paths) {
           ? `\n        <a href="https://kutaisi-bus.msplus.ge/">${esc(serviceLink)}</a>` : ""}
       </section>`).join("\n      ");
   const trips = { batumi: renderTrips, kutaisi: renderKutaisiTrips, zugdidi: renderZugdidiTrips }[city]?.(language, esc);
+  const guideBlocks = quickLinks ? [guide?.html, trips] : [trips, guide?.html];
+  const quickNavigation = quickLinks ? `
+          <nav class="guide-jumps" aria-label="По странице">
+            ${quickLinks.map(([label, href]) => `<a href="${esc(href)}">${esc(label)}</a>`).join("\n            ")}
+          </nav>` : "";
   const main = `<section class="city-hero" data-city="${city}" aria-labelledby="city-title">
       <div class="wrap city-hero__grid">
         <div class="city-hero__copy">
@@ -117,14 +122,14 @@ function renderCity(city, language, paths) {
           <div class="city-hero__actions">
             <a class="button city-guide__cta" href="${guide?.map ?? "https://app.geotransit.com.ge/"}" data-analytics-platform="web">${esc(guide?.button ?? copy.ctaWeb)}</a>${androidButton}
             <a href="https://t.me/geo_transit_bot?startapp" data-analytics-platform="telegram_mini_app">${esc(copy.linkTelegram)}</a>
-          </div>
+          </div>${quickNavigation}
         </div>
         <div class="city-hero__screens">
           ${illustrations}
         </div>
       </div>
     </section>
-    ${trips ? trips + "\n    " : ""}${guide ? guide.html + "\n    " : ""}<div class="wrap city-guide__sections">
+    ${guideBlocks.filter(Boolean).map(block => block + "\n    ").join("")}<div class="wrap city-guide__sections">
       ${guideSections}
     </div>`;
   return guideShell(city, language, paths, { title, description, main });
