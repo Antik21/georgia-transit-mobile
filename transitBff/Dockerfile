@@ -6,14 +6,14 @@ WORKDIR /workspace
 
 COPY gradlew gradlew
 COPY gradle gradle
-# The BFF module declares its Kotlin plugins. The root build script also resolves mobile plugins.
-COPY settings.gradle.kts gradle.properties ./
+# Keep the container build independent of mobile modules and their plugin repositories.
+COPY transitBff/deploy/render/settings.gradle.kts settings.gradle.kts
+COPY gradle.properties ./
 COPY transitBff/build.gradle.kts transitBff/build.gradle.kts
 COPY transitBff/src transitBff/src
 COPY shared/src/commonMain/kotlin/com/denis/georgiatransit/shared/domain/analytics/schema shared/src/commonMain/kotlin/com/denis/georgiatransit/shared/domain/analytics/schema
 
 RUN --mount=type=cache,target=/root/.gradle \
-    mkdir -p androidApp shared && \
     chmod 0755 gradlew && \
     ./gradlew --no-daemon --no-build-cache --stacktrace --configure-on-demand \
     :transitBff:installDist
