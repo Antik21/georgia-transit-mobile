@@ -1,4 +1,4 @@
-import { cityPagePath, translations } from "./locales.js";
+import { cityOverviewLanguage, cityPagePath, commonPageLanguage, translations } from "./locales.js";
 import { initLandingAnalytics, trackLandingLanguage } from "./analytics.js";
 
 // Fill in store links here once they exist; null renders a visible "link coming" placeholder.
@@ -51,15 +51,20 @@ function applyLinks(copy) {
 function applyLanguage(language) {
   const copy = translations[language];
   document.documentElement.lang = language;
+  if (language === "ar") document.documentElement.dir = "rtl";
+  else document.documentElement.removeAttribute("dir");
   document.title = copy.pageTitle;
   for (const element of document.querySelectorAll("[data-i18n]")) element.textContent = copy[element.dataset.i18n];
   for (const element of document.querySelectorAll("[data-i18n-alt]")) element.alt = copy[element.dataset.i18nAlt];
   for (const element of document.querySelectorAll("[data-i18n-aria]")) element.setAttribute("aria-label", copy[element.dataset.i18nAria]);
   for (const element of document.querySelectorAll("[data-i18n-content]")) element.content = copy[element.dataset.i18nContent];
   languageSelect.value = language;
-  privacyLink.href = cityPagePath("privacy", language);
+  privacyLink.href = cityPagePath("privacy", commonPageLanguage(language));
   for (const link of document.querySelectorAll("[data-city-link]")) {
-    link.href = cityPagePath(link.dataset.cityLink, language);
+    const targetLanguage = cityOverviewLanguage(link.dataset.cityLink, language);
+    link.href = cityPagePath(link.dataset.cityLink, targetLanguage);
+    if (targetLanguage !== language) link.hreflang = targetLanguage;
+    else link.removeAttribute("hreflang");
   }
   applyLinks(copy);
 }

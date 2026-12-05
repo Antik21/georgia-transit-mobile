@@ -1,4 +1,46 @@
 export const cityCopy = {
+  ar: {
+    batumi: {
+      heading: "حافلات باتومي — المسارات والخريطة المباشرة",
+      title: "حافلات باتومي — المسارات والمواعيد والخريطة | Georgia Transit",
+      description: "دليل حافلات مدينة باتومي. اعثر على المسارات والمحطات على الخريطة وتحقق من مواعيد الوصول وجدول الحافلات عند توفره. يشمل الحافلة رقم 10 من المطار.",
+      intro: "تعرّف على خطوط النقل العام بالحافلات في باتومي. ابحث عن حافلتك برقم الخط، وتابعها على الخريطة واعرف موعد وصولها إلى محطتك.",
+      quickLinks: {
+        label: "أقسام الصفحة",
+        routes: "المسارات",
+        schedule: "المواعيد",
+        airport: "من المطار إلى وسط المدينة",
+        destinations: "إلى الحديقة النباتية وساربي",
+        fare: "الأجرة والدفع",
+      },
+      sections: [
+        ["خريطة حافلات باتومي ومحطاتها", "افتح الخريطة وابحث عن رقم الخط أو اسم المحطة. اختر خطًا لعرض مساره ومحطاته والحافلات التي تسير عليه."],
+        ["جدول حافلات باتومي ومواعيد الوصول", "اضغط على محطتك في الخريطة لعرض موعد وصول الحافلة المتوقع. عند غياب التوقع، تعرض الخريطة الجدول المنشور أو الفاصل بين الحافلات إذا توفرت هذه البيانات للمحطة.", "اعرض مواعيد الوصول على الخريطة"],
+        ["خطّط لرحلتك بالحافلة في باتومي", "حدّد نقطة الانطلاق والوجهة على الخريطة. قارن خيارات الرحلة حسب الوقت المتوقع ومسافة المشي وعدد مرات تبديل الحافلة."],
+      ],
+    },
+  },
+  uk: {
+    batumi: {
+      heading: "Міські автобуси Батумі — маршрути й карта",
+      title: "Автобуси Батумі — маршрути, розклад і карта | Georgia Transit",
+      description: "Маршрути міських автобусів Батумі, карта зупинок, доступний розклад і прогноз прибуття. Як доїхати з аеропорту автобусом №10 і оплатити проїзд.",
+      intro: "Знайдіть свій маршрут громадського транспорту в Батумі, перевірте зупинку та найближчі прибуття. На карті видно, де зараз їде автобус.",
+      quickLinks: {
+        label: "На цій сторінці",
+        routes: "Маршрути",
+        schedule: "Розклад і прибуття",
+        airport: "З аеропорту до центру",
+        destinations: "До Ботанічного саду й Сарпі",
+        fare: "Вартість проїзду й оплата",
+      },
+      sections: [
+        ["Карта автобусів і зупинок Батумі", "Відкрийте карту й введіть номер автобуса або назву зупинки. Виберіть маршрут, щоб побачити його зупинки й автобуси на лінії."],
+        ["Розклад автобусів Батумі та найближчі прибуття", "Торкніться зупинки на карті, щоб перевірити прогноз прибуття. Якщо прогнозу немає, карта показує опублікований розклад або інтервал руху за наявності цих даних для зупинки.", "Перевірити прибуття на карті"],
+        ["Як спланувати поїздку автобусом у Батумі", "Укажіть місце відправлення й пункт призначення на карті. Порівняйте варіанти за часом у дорозі, відстанню пішки й кількістю пересадок."],
+      ],
+    },
+  },
   th: {
     batumi: {
       heading: "แผนที่รถประจำทางบาตูมี",
@@ -119,12 +161,13 @@ export const cityCopy = {
       title: "Автобусы Батуми — маршруты, остановки и карта | Georgia Transit",
       description: "Маршруты городских автобусов Батуми, остановки и прибытия на карте. Как доехать из аэропорта на автобусе №10, добраться до Сарпи и оплатить проезд.",
       intro: "Найдите городской автобус по номеру, проверьте остановку и ближайшие прибытия. На карте видно, где сейчас едет автобус.",
-      quickLinks: [
-        ["Маршруты", "#batumi-routes"],
-        ["Из аэропорта в центр", "/batumi-bus-10-ru.html#garden"],
-        ["До Ботанического сада и Сарпи", "#how-to-get"],
-        ["Проезд и оплата", "#batumi-fare"],
-      ],
+      quickLinks: {
+        label: "По странице",
+        routes: "Маршруты",
+        airport: "Из аэропорта в центр",
+        destinations: "До Ботанического сада и Сарпи",
+        fare: "Проезд и оплата",
+      },
       sections: [
         ["Как найти автобус на карте Батуми", "Откройте карту и введите номер автобуса или название остановки. Выберите нужный маршрут, чтобы увидеть его линию, остановки и автобусы на этом маршруте."],
         ["Расписание автобусов Батуми и ближайшие прибытия", "Нажмите на нужную остановку на карте. Когда есть данные о движении, там виден прогноз прибытия. Если прогноза нет, карта показывает опубликованное расписание или интервал, когда эти данные доступны для остановки."],
@@ -197,13 +240,21 @@ export const cityCopy = {
   },
   fr: {
     batumi: {
-      heading: "Les bus de Batoumi sur la carte",
-      title: "Bus de Batoumi en direct, lignes et arrêts | Georgia Transit",
-      description: "Suivez les bus de Batoumi en temps réel, trouvez votre arrêt et consultez les prochains passages. Préparez votre trajet avec Georgia Transit.",
-      intro: "Repérez les bus en circulation à Batoumi, trouvez votre arrêt et voyez quand partir.",
+      heading: "Bus urbains à Batoumi — lignes et carte en direct",
+      title: "Bus à Batoumi — lignes, horaires et carte | Georgia Transit",
+      description: "Trouvez les lignes de bus urbains à Batoumi, la carte des arrêts et les horaires disponibles. Consultez les prochains passages et le trajet du bus 10 depuis l’aéroport.",
+      intro: "Préparez votre trajet en transports en commun à Batoumi. Retrouvez votre ligne de bus par son numéro, localisez votre arrêt et consultez les prochains passages.",
+      quickLinks: {
+        label: "Sur cette page",
+        routes: "Lignes de bus",
+        schedule: "Horaires et passages",
+        airport: "De l’aéroport au centre-ville",
+        destinations: "Vers le jardin botanique et Sarpi",
+        fare: "Tarifs et paiement",
+      },
       sections: [
-        ["Carte des bus et des lignes de Batoumi", "Choisissez une ligne dans la liste ci-dessus pour voir son tracé sur la carte. Recherchez une ligne par numéro ou par direction pour mettre en évidence son tracé et ses bus."],
-        ["Quand passe le prochain bus à Batoumi ?", "Touchez un arrêt pour voir les lignes qui le desservent et les prochains passages. Les temps affichés sont estimés à partir du déplacement des bus et peuvent évoluer."],
+        ["Carte des bus et des arrêts à Batoumi", "Ouvrez la carte et recherchez un numéro de ligne ou un nom d’arrêt. Sélectionnez une ligne pour voir son tracé, ses arrêts et les bus en circulation."],
+        ["Horaires et prochains passages des bus à Batoumi", "Touchez un arrêt pour voir les prochains passages estimés. Si aucune estimation n’est disponible, la carte affiche les horaires publiés ou la fréquence de passage quand ces données existent pour l’arrêt.", "Voir les prochains passages sur la carte"],
         ["Préparer un trajet en bus", "Choisissez le départ et la destination sur la carte. Comparez les itinéraires selon le temps de trajet estimé, la marche et les correspondances."],
       ],
     },
@@ -235,13 +286,21 @@ export const cityCopy = {
   },
   de: {
     batumi: {
-      heading: "Busse in Batumi auf der Karte",
-      title: "Busse in Batumi live, Linien und Haltestellen | Georgia Transit",
-      description: "Verfolge Busse in Batumi auf der Live-Karte, finde Haltestellen, prüfe die nächsten Ankünfte und plane deine Fahrt mit Georgia Transit.",
-      intro: "Sieh, wo die Busse in Batumi gerade fahren, finde deine Haltestelle und entscheide, wann du losgehst.",
+      heading: "Stadtbusse in Batumi — Linien und Live-Karte",
+      title: "Busse in Batumi – Linien, Fahrplan und Karte | Georgia Transit",
+      description: "Finde Stadtbuslinien, Haltestellen und verfügbare Fahrpläne für Batumi. Prüfe die nächsten Busankünfte und den Weg der Linie 10 vom Flughafen ins Zentrum.",
+      intro: "Plane deine Fahrt mit dem öffentlichen Nahverkehr in Batumi. Finde deinen Bus nach Liniennummer, prüfe die nächsten Ankünfte an der Haltestelle und verfolge den Bus auf der Live-Karte.",
+      quickLinks: {
+        label: "Auf dieser Seite",
+        routes: "Buslinien",
+        schedule: "Fahrplan und Ankünfte",
+        airport: "Vom Flughafen ins Zentrum",
+        destinations: "Zum Botanischen Garten und nach Sarpi",
+        fare: "Fahrpreis und Bezahlung",
+      },
       sections: [
-        ["Live-Karte und Buslinien in Batumi", "Wähle oben eine Linie, um sie auf der Karte zu sehen. Suche nach Liniennummer oder Richtung, um die passenden Linien und Busse zu sehen."],
-        ["Wann kommt der nächste Bus in Batumi?", "Tippe auf eine Haltestelle, um die dort verkehrenden Linien und die nächsten Busse zu sehen. Ankunftszeiten werden aus den Fahrzeugbewegungen geschätzt und können sich ändern."],
+        ["Karte der Buslinien und Haltestellen in Batumi", "Öffne die Karte und suche nach einer Liniennummer oder einem Haltestellennamen. Wähle eine Linie, um ihren Verlauf, ihre Haltestellen und die Busse auf der Strecke zu sehen."],
+        ["Busfahrplan und nächste Busse in Batumi", "Tippe auf deine Haltestelle, um zu sehen, wann der nächste Bus voraussichtlich kommt. Ist keine Prognose verfügbar, zeigt die Karte den veröffentlichten Fahrplan oder Takt, sofern es für die Haltestelle Daten gibt.", "Nächste Busse auf der Karte prüfen"],
         ["Eine Busfahrt in Batumi planen", "Wähle Start und Ziel auf der Karte. Vergleiche die Verbindungen nach geschätzter Fahrtzeit, Fußweg und Umstiegen."],
       ],
     },
