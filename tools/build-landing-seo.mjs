@@ -70,7 +70,7 @@ function renderPage(language) {
 
   return source
     .replace(/<!-- seo -->[\s\S]*?<!-- \/seo -->/, `<!-- seo -->\n  ${seoTags.join("\n  ")}\n  <!-- /seo -->`)
-    .replace(/\n  <meta name="(?:google-site-verification|yandex-verification)"[^>]*>/g,
+    .replace(/\n  <meta name="(?:google-site-verification|yandex-verification|msvalidate\.01)"[^>]*>/g,
       tag => language === "en" ? tag : "")
     .replace('<html lang="en">', `<html lang="${language}"${language === "ar" ? ' dir="rtl"' : ""}>`)
     .replace(/<title>[^<]*<\/title>/, `<title>${text("pageTitle")}</title>`)
