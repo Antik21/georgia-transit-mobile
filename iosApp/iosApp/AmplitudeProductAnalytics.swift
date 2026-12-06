@@ -22,6 +22,7 @@ final class AmplitudeProductAnalytics: NSObject, NativeAnalyticsSink {
             autocapture: [.appLifecycles],
             enableAutoCaptureRemoteConfig: false,
             enableDiagnostics: false,
+            userId: deviceId,
             deviceId: deviceId
         ))
         super.init()

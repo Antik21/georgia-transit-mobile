@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-09-08)
 
+[ADR 0035](0035-batumi-live-auto-recovery.md) adds automatic recovery for Batumi live data.
+
 ## Context
 
 The BFF needs operational visibility for normalized provider availability,

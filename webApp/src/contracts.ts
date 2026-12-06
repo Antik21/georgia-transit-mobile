@@ -30,6 +30,8 @@ export interface ArrivalItem {
   readonly route: string | null | undefined;
   readonly headsign: string;
   readonly timeKind: string;
+  readonly scheduleTimes?: string | null;
+  readonly headwayMinutes?: number | null;
   readonly minutes: number | null | undefined;
   readonly source: string;
   readonly routeColor: string | null | undefined;

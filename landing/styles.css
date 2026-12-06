@@ -67,6 +67,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-size: 17px; line-height: 1.55; }
 img { display: block; max-width: 100%; height: auto; }
 h1, h2, h3 { margin: 0; line-height: 1.08; letter-spacing: -0.025em; }
+:root[dir="rtl"] :is(h1, h2, h3) { letter-spacing: normal; }
 p { margin: 0; }
 a { color: var(--link); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
@@ -74,7 +75,7 @@ a { color: var(--link); }
 
 .wrap { width: min(100%, calc(var(--wrap) + 2 * var(--gutter))); margin-inline: auto; padding-inline: var(--gutter); }
 
-.skip { position: absolute; left: 8px; top: -60px; z-index: 10; padding: 10px 14px; background: var(--surface); color: var(--ink); border-radius: 8px; }
+.skip { position: absolute; inset-inline-start: 8px; top: -60px; z-index: 10; padding: 10px 14px; background: var(--surface); color: var(--ink); border-radius: 8px; }
 .skip:focus { top: 8px; }
 
 /* Top bar */
@@ -207,6 +208,8 @@ a { color: var(--link); }
 .city-hero__copy p { max-width: 34em; margin-top: 18px; color: var(--muted); font-size: clamp(17px, 2vw, 21px); }
 .city-hero__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 24px; }
 .city-hero__actions a { font-weight: 700; text-underline-offset: 4px; }
+.guide-jumps { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; }
+.guide-jumps a { font-weight: 600; text-underline-offset: 4px; }
 .city-guide__cta { background: var(--link); color: var(--surface); }
 .city-hero[data-city="zugdidi"] .city-hero__copy p,
 .city-hero[data-city="zugdidi"] .city-hero__actions a:not(.button) { color: var(--hero-muted); }
@@ -238,11 +241,11 @@ a { color: var(--link); }
 
 /* The feature list reads like the planner's itinerary: one line, a stop per feature. */
 .line { position: relative; margin: 56px 0 0; padding: 0; list-style: none; }
-.line::before { content: ""; position: absolute; left: 11px; top: 14px; bottom: 40px; width: 6px; border-radius: 3px; background: var(--burgundy); }
-.stop { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; padding: 0 0 88px 64px; }
+.line::before { content: ""; position: absolute; inset-inline-start: 11px; top: 14px; bottom: 40px; width: 6px; border-radius: 3px; background: var(--burgundy); }
+.stop { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; padding-block-end: 88px; padding-inline-start: 64px; }
 .stop > .phone, .stop > .phone-pair { justify-self: center; }
 .stop:last-child { padding-bottom: 0; }
-.stop::before { content: ""; position: absolute; left: 0; top: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--coral); border: 6px solid var(--paper); box-shadow: 0 0 0 4px var(--burgundy); }
+.stop::before { content: ""; position: absolute; inset-inline-start: 0; top: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--coral); border: 6px solid var(--paper); box-shadow: 0 0 0 4px var(--burgundy); }
 .stop__text { align-self: start; max-width: 30em; }
 .stop h3 { font-size: clamp(24px, 2.6vw, 32px); font-weight: 750; }
 .stop__text p:not(.note) { margin-top: 12px; font-size: 18px; color: var(--muted); }
@@ -259,7 +262,7 @@ a { color: var(--link); }
 .chip--walk { background: var(--label-walk); }
 .chip--direct { background: var(--label-direct); }
 .legs { display: grid; gap: 18px; margin: 32px 0 0; }
-.legs div { padding-left: 18px; border-left: 3px dotted var(--muted); }
+.legs div { padding-inline-start: 18px; border-inline-start: 3px dotted var(--muted); }
 .legs dt { font-weight: 700; }
 .legs dd { margin: 4px 0 0; color: var(--muted); }
 .phone--planner { width: clamp(240px, 26vw, 320px); }
@@ -273,6 +276,7 @@ a { color: var(--link); }
 .platform h3 { font-size: 22px; font-weight: 750; }
 .platform p { color: var(--muted); font-size: 16px; flex: 1; }
 .platform__link { margin-top: 10px; font-weight: 700; text-underline-offset: 4px; }
+.platform__store { align-self: flex-start; margin-top: 10px; background: var(--link); color: var(--surface); text-align: center; }
 .platform__link.is-pending { color: var(--muted); font-weight: 500; font-size: 14px; padding: 6px 10px; border: 1px dashed var(--edge); border-radius: 8px; align-self: flex-start; }
 
 .footer { padding-block: 40px 56px; border-top: 1px solid var(--edge); color: var(--muted); }
@@ -340,8 +344,8 @@ a { color: var(--link); }
   .hero__phones .phone--back { left: calc(50% - min(175px, 46vw)); }
   .phone--front { right: calc(50% - min(175px, 46vw)); }
   .city-list { grid-template-columns: 1fr; gap: 24px; }
-  .line::before { left: 9px; }
-  .stop { grid-template-columns: 1fr; gap: 24px; padding-left: 46px; padding-bottom: 56px; }
+  .line::before { inset-inline-start: 9px; }
+  .stop { grid-template-columns: 1fr; gap: 24px; padding-inline-start: 46px; padding-block-end: 56px; }
   .stop::before { width: 24px; height: 24px; border-width: 5px; }
   .stop > .phone, .phone-pair { justify-self: start; }
   .phone--small { width: min(220px, 62vw); }

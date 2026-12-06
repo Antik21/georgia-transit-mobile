@@ -17,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertNull
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -135,7 +136,7 @@ class BatumiThetaTransitProviderAdapterTest {
         val catalog = BatumiThetaCatalogParser.parse(fixture(true), observedAt)
         val payload =
             """{"data":{"r1":[{"Name":"private","Lat":41.64,"Lon":41.65}],"new-route":[]},"updatedAt":1}"""
-        val parsed = BatumiAllBusesParser.parse(payload, catalog, observedAt)
+        val parsed = BatumiAllBusesParser.parse(payload, catalog, observedAt).generation.vehiclesByRoute
         assertEquals(1, parsed.size)
         assertEquals(1, parsed.getValue(catalog.routes.single().id).size)
         assertTrue(!parsed.getValue(catalog.routes.single().id).single().vehicle.id.contains("private"))
@@ -512,7 +513,9 @@ class BatumiThetaTransitProviderAdapterTest {
             assertEquals(1, adapter.arrivals(stop.id, 5, "en").items.size)
 
             clock.advanceSeconds(5)
-            assertEquals(0, adapter.arrivals(stop.id, 5, "en").items.size)
+            val fallback = adapter.arrivals(stop.id, 5, "en").items.single()
+            assertNull(fallback.expectedAt)
+            assertEquals(14, fallback.headwayMinutes)
         }
     }
 

@@ -26,7 +26,6 @@ internal fun installSourcesAndLayers(loadedStyle: Style, vehicleLayer: SymbolLay
     loadedStyle.addSource(GeoJsonSource(VEHICLES_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
     loadedStyle.addSource(GeoJsonSource(ATTENTION_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
     loadedStyle.addSource(GeoJsonSource(POLYLINES_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
-    loadedStyle.addSource(GeoJsonSource(EMPHASIZED_POLYLINES_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
     loadedStyle.addSource(GeoJsonSource(USER_LOCATION_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
     loadedStyle.addSource(GeoJsonSource(USER_ACCURACY_SOURCE_ID, FeatureCollection.fromFeatures(emptyList())))
 
@@ -37,9 +36,10 @@ internal fun installSourcesAndLayers(loadedStyle: Style, vehicleLayer: SymbolLay
             lineWidth(Expression.get(ROUTE_WIDTH_PROPERTY)),
         ),
     )
-    // A separate layer guarantees that the focused route is drawn over any overlapping route.
+    // Both passes read the same snapshot when focus moves between routes.
     loadedStyle.addLayer(
-        LineLayer(EMPHASIZED_POLYLINES_LAYER_ID, EMPHASIZED_POLYLINES_SOURCE_ID).withProperties(
+        LineLayer(EMPHASIZED_POLYLINES_LAYER_ID, POLYLINES_SOURCE_ID)
+            .withFilter(Expression.get(ROUTE_FOCUSED_PROPERTY)).withProperties(
             lineColor(Expression.get(ROUTE_COLOR_PROPERTY)),
             lineOpacity(Expression.get(ROUTE_OPACITY_PROPERTY)),
             lineWidth(Expression.get(ROUTE_WIDTH_PROPERTY)),
@@ -112,7 +112,7 @@ internal const val SELECTED_STOP_PIN_LAYER_ID = "gt-selected-stop-pins"
 internal const val VEHICLES_SOURCE_ID = "gt-vehicles-source"
 internal const val ATTENTION_SOURCE_ID = "gt-vehicle-attention-source"
 internal const val POLYLINES_SOURCE_ID = "gt-polylines-source"
-internal const val EMPHASIZED_POLYLINES_SOURCE_ID = "gt-emphasized-polylines-source"
+internal const val ROUTE_FOCUSED_PROPERTY = "route-focused"
 internal const val USER_LOCATION_SOURCE_ID = "gt-user-location-source"
 internal const val USER_ACCURACY_SOURCE_ID = "gt-user-accuracy-source"
 private const val STOPS_LAYER_ID = "gt-stops-layer"

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 import { policyTranslations } from "../landing/privacy-locales.js";
-import { cityPagePath, translations } from "../landing/locales.js";
+import { cityOverviewLanguage, cityPagePath, commonPageLanguage, translations } from "../landing/locales.js";
 import { borjomiCityPage, borjomiTripPage, borjomiTripPath, borjomiTrips } from "./borjomi-trips.mjs";
 import { renderZugdidiTrips, zugdidiTripPage, zugdidiTripPath, zugdidiTrips } from "./zugdidi-trips.mjs";
 import { kutaisiTripPage, kutaisiTripPath, kutaisiTrips, renderKutaisiTrips } from "./kutaisi-trips.mjs";
@@ -12,12 +12,15 @@ import { cityCopy } from "./landing-city-copy.mjs";
 const site = "https://www.geotransit.com.ge";
 const landing = new URL("../landing/", import.meta.url);
 const source = readFileSync(new URL("index.html", landing), "utf8");
+const googlePlayHref = source.match(/href="(https:\/\/play\.google\.com\/store\/apps\/details\?[^"]+)"/)?.[1];
+if (!googlePlayHref) throw new Error("Missing Google Play link in landing/index.html");
 const check = process.argv.includes("--check");
 const languageLabels = Object.fromEntries(
   [...source.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)]
     .map(([, language, label]) => [language, label]),
 );
 const languages = Object.keys(languageLabels);
+const commonLanguages = languages.filter(language => commonPageLanguage(language) === language);
 const cities = ["batumi", "kutaisi", "borjomi", "zugdidi"];
 const cityScreens = {
   borjomi: [{ asset: "borjomi-routes" }],
@@ -31,6 +34,11 @@ const cityScreens = {
 const pages = Object.fromEntries(
   languages.map(language => [language, language === "en" ? "/" : `/${language.toLowerCase()}.html`]),
 );
+
+function guidePaths(city, pathFor) {
+  const supported = city === "batumi" ? languages : commonLanguages;
+  return Object.fromEntries(supported.map(language => [language, pathFor(language)]));
+}
 
 function escapeHtml(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
@@ -62,9 +70,9 @@ function renderPage(language) {
 
   return source
     .replace(/<!-- seo -->[\s\S]*?<!-- \/seo -->/, `<!-- seo -->\n  ${seoTags.join("\n  ")}\n  <!-- /seo -->`)
-    .replace(/\n  <meta name="(?:google-site-verification|yandex-verification)"[^>]*>/g,
+    .replace(/\n  <meta name="(?:google-site-verification|yandex-verification|msvalidate\.01)"[^>]*>/g,
       tag => language === "en" ? tag : "")
-    .replace('<html lang="en">', `<html lang="${language}">`)
+    .replace('<html lang="en">', `<html lang="${language}"${language === "ar" ? ' dir="rtl"' : ""}>`)
     .replace(/<title>[^<]*<\/title>/, `<title>${text("pageTitle")}</title>`)
     .replace(/(data-i18n="(\w+)"[^>]*>)[^<]*(<\/)/g,
       (_, start, key, end) => start + text(key) + end)
@@ -74,9 +82,12 @@ function renderPage(language) {
       (_, annotation, key) => `${annotation} content="${text(key)}"`)
     .replace('lang="en" selected', 'lang="en"')
     .replace(`<option value="${language}" lang="${language}"`, `<option value="${language}" lang="${language}" selected`)
-    .replace(/href="[^"]*" data-city-link="(\w+)"/g,
-      (_, city) => `href="${cityPagePath(city, language)}" data-city-link="${city}"`)
-    .replace('href="/privacy.html"', `href="${cityPagePath("privacy", language)}"`);
+    .replace(/href="[^"]*" data-city-link="(\w+)"/g, (_, city) => {
+      const targetLanguage = cityOverviewLanguage(city, language);
+      const alternate = targetLanguage === language ? "" : ` hreflang="${targetLanguage}"`;
+      return `href="${cityPagePath(city, targetLanguage)}" data-city-link="${city}"${alternate}`;
+    })
+    .replace('href="/privacy.html"', `href="${cityPagePath("privacy", commonPageLanguage(language))}"`);
 }
 
 function phone(platform, asset, alt) {
@@ -90,36 +101,48 @@ function phone(platform, asset, alt) {
 
 function renderCity(city, language, paths) {
   if (city === "borjomi") return guideShell(city, language, paths, borjomiCityPage(language, escapeHtml));
-  const { heading, title, description, intro, sections, imageAlt, serviceLink } = cityCopy[language][city];
+  const { heading, title, description, intro, sections, imageAlt, serviceLink, quickLinks } = cityCopy[language][city];
   const copy = translations[language];
   const esc = escapeHtml;
   const screens = cityScreens[city];
-  const guide = routeGuide(city, language, esc);
+  const guide = routeGuide(city, language, esc, quickLinks ? "10" : undefined);
+  const androidButton = city === "batumi"
+    ? `\n            <a class="button city-guide__cta" href="${googlePlayHref}" data-analytics-platform="android">${esc(copy.linkAndroid)}</a>`
+    : "";
   const illustrations = screens.map(({ platform, asset, altKey }) =>
     phone(platform, asset, altKey ? copy[altKey] : imageAlt),
   ).join("\n          ");
-  const guideSections = sections.map(([name, body], index) => `<section aria-labelledby="guide-${index}">
+  const guideSections = sections.map(([name, body, mapLabel], index) => `<section aria-labelledby="guide-${index}">
         <h2 id="guide-${index}">${esc(name)}</h2>
         <p>${esc(body)}</p>${index === 0 && serviceLink
-          ? `\n        <a href="https://kutaisi-bus.msplus.ge/">${esc(serviceLink)}</a>` : ""}
+          ? `\n        <a href="https://kutaisi-bus.msplus.ge/">${esc(serviceLink)}</a>` : ""}${mapLabel
+          ? `\n        <a href="${guide.map}" data-analytics-platform="web">${esc(mapLabel)}</a>` : ""}
       </section>`).join("\n      ");
   const trips = { batumi: renderTrips, kutaisi: renderKutaisiTrips, zugdidi: renderZugdidiTrips }[city]?.(language, esc);
+  const guideBlocks = quickLinks ? [guide?.html, trips] : [trips, guide?.html];
+  const quickNavigation = quickLinks ? `
+          <nav class="guide-jumps" aria-label="${esc(quickLinks.label)}">
+            <a href="#batumi-routes">${esc(quickLinks.routes)}</a>
+            ${quickLinks.schedule ? `<a href="#guide-1">${esc(quickLinks.schedule)}</a>\n            ` : ""}<a href="${tripPath("10", language)}#garden">${esc(quickLinks.airport)}</a>
+            <a href="#how-to-get">${esc(quickLinks.destinations)}</a>
+            <a href="#batumi-fare">${esc(quickLinks.fare)}</a>
+          </nav>` : "";
   const main = `<section class="city-hero" data-city="${city}" aria-labelledby="city-title">
       <div class="wrap city-hero__grid">
         <div class="city-hero__copy">
           <h1 id="city-title">${esc(heading)}</h1>
           <p>${esc(intro)}</p>
           <div class="city-hero__actions">
-            <a class="button city-guide__cta" href="${guide?.map ?? "https://app.geotransit.com.ge/"}" data-analytics-platform="web">${esc(guide?.button ?? copy.ctaWeb)}</a>
+            <a class="button city-guide__cta" href="${guide?.map ?? "https://app.geotransit.com.ge/"}" data-analytics-platform="web">${esc(guide?.button ?? copy.ctaWeb)}</a>${androidButton}
             <a href="https://t.me/geo_transit_bot?startapp" data-analytics-platform="telegram_mini_app">${esc(copy.linkTelegram)}</a>
-          </div>
+          </div>${quickNavigation}
         </div>
         <div class="city-hero__screens">
           ${illustrations}
         </div>
       </div>
     </section>
-    ${trips ? trips + "\n    " : ""}${guide ? guide.html + "\n    " : ""}<div class="wrap city-guide__sections">
+    ${guideBlocks.filter(Boolean).map(block => block + "\n    ").join("")}<div class="wrap city-guide__sections">
       ${guideSections}
     </div>`;
   return guideShell(city, language, paths, { title, description, main });
@@ -128,16 +151,21 @@ function renderCity(city, language, paths) {
 function guideShell(city, language, paths, { title, description, main }) {
   const copy = translations[language];
   const esc = escapeHtml;
-  const localeLinks = languages.map(tag => {
+  const siteLanguage = commonPageLanguage(language);
+  const home = `${pages[language]}?lang=${language}`;
+  const direction = language === "ar" ? ' dir="rtl"' : "";
+  const localeLinks = Object.entries(paths).map(([tag, href]) => {
     const current = tag === language ? ' aria-current="page"' : "";
-    return `<a href="${paths[tag]}" lang="${tag}" hreflang="${tag}" data-analytics-language="${tag}"${current}>${esc(languageLabels[tag])}</a>`;
+    const localeDirection = tag === "ar" ? ' dir="rtl"' : "";
+    return `<a href="${href}" lang="${tag}" hreflang="${tag}"${localeDirection} data-analytics-language="${tag}"${current}>${esc(languageLabels[tag])}</a>`;
   }).join("\n        ");
+  const relatedLanguage = siteLanguage === language ? "" : ` hreflang="${siteLanguage}"`;
   const related = cities.filter(id => id !== city)
-    .map(id => `<a href="${cityPagePath(id, language)}">${esc(copy[id])}</a>`).join("\n        ");
+    .map(id => `<a href="${cityPagePath(id, siteLanguage)}"${relatedLanguage}>${esc(copy[id])}</a>`).join("\n        ");
   const shareImage = cityScreens[city][0].asset;
 
   return `<!doctype html>
-<html lang="${language}">
+<html lang="${language}"${direction}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -164,11 +192,11 @@ function guideShell(city, language, paths, { title, description, main }) {
   <a class="skip" href="#main">${esc(copy.skip)}</a>
   <header class="topbar">
     <div class="wrap topbar__row">
-      <a class="brand" href="${pages[language]}?lang=${language}" aria-label="Georgia Transit">
+      <a class="brand" href="${home}" aria-label="Georgia Transit">
         <img src="/assets/brand/icon-192.png" width="40" height="40" alt="">
         <span>Georgia Transit</span>
       </a>
-      <a class="city-guide__home" href="${pages[language]}?lang=${language}#cities">${esc(copy.navCities)}</a>
+      <a class="city-guide__home" href="${home}#cities">${esc(copy.navCities)}</a>
     </div>
   </header>
   <main id="main">
@@ -183,8 +211,8 @@ function guideShell(city, language, paths, { title, description, main }) {
         ${localeLinks}
       </nav>
       <div class="city-guide__footer-links">
-        <a href="${pages[language]}?lang=${language}#platforms">Android, iOS</a>
-        <a href="${cityPagePath("privacy", language)}">${esc(copy.privacy)}</a>
+        <a href="${home}#platforms">Android, iOS</a>
+        <a href="${cityPagePath("privacy", siteLanguage)}">${esc(copy.privacy)}</a>
         <button type="button" class="analytics-settings" id="analytics-settings" aria-controls="analytics-choice" aria-expanded="false" hidden>${esc(copy.analyticsSettings)}</button>
       </div>
       <p class="footer__small">${esc(copy.footerNote)}</p>
@@ -212,7 +240,7 @@ for (const language of languages) {
 }
 
 const privacySource = readFileSync(new URL("privacy.html", landing), "utf8");
-const privacyPaths = Object.fromEntries(languages.map(lang => [lang, cityPagePath("privacy", lang)]));
+const privacyPaths = Object.fromEntries(commonLanguages.map(lang => [lang, cityPagePath("privacy", lang)]));
 for (const [lang, path] of Object.entries(privacyPaths)) {
   const seo = searchTags(path, privacyPaths).join("\n  ");
   let policy = privacySource.replace(/<!-- seo -->[\s\S]*?<!-- \/seo -->/, `<!-- seo -->\n  ${seo}\n  <!-- /seo -->`);
@@ -228,7 +256,7 @@ for (const [lang, path] of Object.entries(privacyPaths)) {
 }
 const sitemapPaths = [...Object.values(pages), ...Object.values(privacyPaths)];
 for (const city of cities) {
-  const paths = Object.fromEntries(languages.map(language => [language, cityPagePath(city, language)]));
+  const paths = guidePaths(city, language => cityPagePath(city, language));
   for (const [language, path] of Object.entries(paths)) {
     output(path.slice(1), renderCity(city, language, paths));
     sitemapPaths.push(path);
@@ -241,7 +269,7 @@ for (const [city, trips, pathFor, pageFor] of [
   ["kutaisi", kutaisiTrips, kutaisiTripPath, kutaisiTripPage],
 ]) {
   for (const trip of trips) {
-    const paths = Object.fromEntries(languages.map(language => [language, pathFor(trip, language)]));
+    const paths = guidePaths(city, language => pathFor(trip, language));
     for (const [language, path] of Object.entries(paths)) {
       output(path.slice(1), guideShell(city, language, paths, pageFor(trip, language, escapeHtml)));
       sitemapPaths.push(path);

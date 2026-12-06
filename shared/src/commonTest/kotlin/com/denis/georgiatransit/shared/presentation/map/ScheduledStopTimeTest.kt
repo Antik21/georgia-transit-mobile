@@ -45,6 +45,7 @@ class ScheduledStopTimeTest {
             realtime = false,
             cancelled = false,
             source = ArrivalSource.Schedule,
+            headwayMinutes = 20,
         )
         val scheduledNow = scheduled.copy(scheduledAt = observed, expectedInMinutes = 0)
         val scheduledNowWithoutCountdown = scheduledNow.copy(expectedInMinutes = null)
@@ -58,6 +59,21 @@ class ScheduledStopTimeTest {
         val mapper = StopArrivalsUiMapper(
             stop, TransitLocale.English, listOf(route), RouteSelectionProjection(), page, TransitFreshness.Network,
         )
+        val tomorrow = scheduled.copy(scheduledAt = Instant.parse("2026-11-19T20:05:00Z"))
+        val schedulePage = page.copy(items = listOf(tomorrow, scheduled, scheduledNow, scheduledNowWithoutCountdown))
+        val scheduleRow = mapper.withArrivalPage(
+            StopArrivalsSheetUi(stop.id, "Central"), schedulePage, TransitFreshness.Network,
+        ).rows.single()
+        assertEquals(listOf("13:00", "13:08", "00:05"), scheduleRow.scheduleTimes)
+
+        assertEquals(null, scheduleRow.headwayMinutes)
+        val intervalOnly = schedulePage.copy(items = listOf(scheduled.copy(scheduledAt = null)))
+        val intervalRow = mapper.withArrivalPage(
+            StopArrivalsSheetUi(stop.id, "Central"), intervalOnly, TransitFreshness.Network,
+        ).rows.single()
+        assertEquals(emptyList(), intervalRow.scheduleTimes)
+        assertEquals(20, intervalRow.headwayMinutes)
+
         val rows = mapper.withArrivalPage(
             StopArrivalsSheetUi(stop.id, "Central"), page, TransitFreshness.Network,
         ).rows

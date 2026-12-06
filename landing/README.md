@@ -2,7 +2,10 @@
 
 Geo Transit’s static landing page covers Batumi, Kutaisi, Zugdidi and Borjomi. New visitors see English by
 default. The selector saves the chosen language and opens its shareable page. Existing `?lang=`
-links are supported. Available languages are English, Georgian, Russian, Simplified Chinese, French, German and Thai. Light and dark themes follow the system until changed with the header button.
+links are supported. English, Georgian, Russian, Simplified Chinese, French, German and Thai are
+available across the site. The home page and Batumi guides are also available in Arabic and
+Ukrainian. From those versions, other city guides and the privacy policy link to English. Light
+and dark themes follow the system until changed with the header button.
 
 ## Run locally
 
@@ -14,9 +17,11 @@ Then open `http://127.0.0.1:4180/`. Any static file server works; there is nothi
 
 ## Store and bot links
 
-Set the Android and iOS store URLs in `LINKS` in [main.js](main.js) after publication. When a URL
-is `null`, the page shows a localized link placeholder. The web and Telegram links are set in
-[index.html](index.html).
+The Android button links to the production Google Play listing for `com.antik.geotransit`.
+The listing URL and its encoded install referrer both identify the website as
+`utm_source=geotransit_website` with `utm_campaign=android_install`. The button becomes a
+public installation path when the listing is published. The Android, web and Telegram links
+are in [index.html](index.html). Set the iOS URL in [main.js](main.js) after publication.
 
 ## Privacy Policy
 

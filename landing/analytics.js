@@ -1,7 +1,9 @@
-import { translations } from "./locales.js";
+import { commonPageLanguage, translations } from "./locales.js";
 
 const preferenceKey = "gt-landing-analytics";
+const deviceKey = "gt-landing-analytics-device";
 const sessionKey = "gt-landing-analytics-session";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const inactivityLimit = 30 * 60 * 1000;
 let preference = null;
 try {
@@ -9,16 +11,29 @@ try {
 } catch {}
 let session = null;
 
+function getDeviceId(previousId) {
+  try {
+    const stored = localStorage.getItem(deviceKey);
+    if (uuidPattern.test(stored)) return stored;
+  } catch {}
+  const id = typeof previousId === "string" && uuidPattern.test(previousId) ? previousId : crypto.randomUUID();
+  try {
+    localStorage.setItem(deviceKey, id);
+  } catch {}
+  return id;
+}
+
 function getSession(time) {
   if (!session) {
     try {
       session = JSON.parse(sessionStorage.getItem(sessionKey));
     } catch {}
   }
-  if (!session?.deviceId || !Number.isSafeInteger(session.sessionId) ||
+  const deviceId = getDeviceId(session?.deviceId);
+  if (session?.deviceId !== deviceId || !Number.isSafeInteger(session.sessionId) ||
       !Number.isSafeInteger(session.lastEvent) || time < session.lastEvent ||
       time - session.lastEvent >= inactivityLimit) {
-    session = { deviceId: crypto.randomUUID(), sessionId: time };
+    session = { deviceId, sessionId: time };
   }
   session.lastEvent = time;
   try {
@@ -55,7 +70,7 @@ export function trackLandingLanguage(language) {
   }
 }
 
-function createConsentPanel(copy) {
+function createConsentPanel(copy, language) {
   const panel = document.createElement("aside");
   panel.id = "analytics-choice";
   panel.className = "analytics-choice";
@@ -77,7 +92,7 @@ function createConsentPanel(copy) {
     actions.append(button);
   }
   const policy = document.createElement("a");
-  policy.href = `/privacy.html?lang=${document.documentElement.lang}`;
+  policy.href = `/privacy.html?lang=${language}`;
   policy.textContent = copy.privacy;
   actions.append(policy);
   panel.append(title, summary, actions);
@@ -86,7 +101,8 @@ function createConsentPanel(copy) {
 
 export function initLandingAnalytics() {
   const settings = document.querySelector("#analytics-settings");
-  const panel = createConsentPanel(translations[document.documentElement.lang]);
+  const language = document.documentElement.lang;
+  const panel = createConsentPanel(translations[language], commonPageLanguage(language));
   let viewed = false;
   const view = () => {
     if (preference === "allowed" && !viewed) {
@@ -101,6 +117,9 @@ export function initLandingAnalytics() {
   const applyPreference = () => {
     if (preference !== "allowed") {
       session = null;
+      try {
+        localStorage.removeItem(deviceKey);
+      } catch {}
       try {
         sessionStorage.removeItem(sessionKey);
       } catch {}

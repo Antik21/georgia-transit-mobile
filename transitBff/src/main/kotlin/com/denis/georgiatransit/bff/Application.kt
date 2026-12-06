@@ -145,11 +145,12 @@ fun main() {
 }
 
 fun Application.transitBffModule(config: BffConfig = BffConfig.fromEnvironment()) {
+    val timetableDirectory = config.capabilityControlStateDirectory?.resolve("stop-timetables")
     val zugdidi = (config.zugdidiStaticCsv ?: config.zugdidiPreviewCsv)?.let { csv ->
-        StaticCatalogAdapter(csv, production = config.zugdidiStaticCsv != null, catalog = StaticCatalog.Zugdidi)
+        StaticCatalogAdapter(csv, production = config.zugdidiStaticCsv != null, catalog = StaticCatalog.Zugdidi, timetableDirectory = timetableDirectory)
     }
     val borjomi = config.borjomiStaticCsv?.let { csv ->
-        StaticCatalogAdapter(csv, production = config.mode == RuntimeMode.PRODUCTION, catalog = StaticCatalog.Borjomi)
+        StaticCatalogAdapter(csv, production = config.mode == RuntimeMode.PRODUCTION, catalog = StaticCatalog.Borjomi, timetableDirectory = timetableDirectory)
     }
     val observability = BffObservability(
         config = config,
@@ -198,6 +199,7 @@ fun Application.transitBffModule(config: BffConfig = BffConfig.fromEnvironment()
                     activation = config.batumiTheta,
                     client = BatumiThetaClient(config.batumiTheta),
                     allBusesClient = BatumiBatBusAllBusesClient(),
+                    timetableDirectory = timetableDirectory,
                     observability = observability,
                 ),
             )
@@ -220,18 +222,7 @@ fun Application.transitBffModule(config: BffConfig = BffConfig.fromEnvironment()
         audit = environment.log::info,
         capabilityTelemetryObserver = observability::recordCapabilitySnapshot,
     ).also(RuntimeCapabilityControl::start)
-    adapters.filterIsInstance<BatumiThetaTransitProviderAdapter>().forEach { adapter ->
-        adapter.startGlobalFeed(
-            enabled = {
-                capabilityControl.current().cities[KnownCityIds.Batumi]?.city?.capabilities?.let { capabilities ->
-                    capabilities.vehiclePositions || capabilities.arrivals
-                } == true
-            },
-            onSchemaFailure = { capability ->
-                capabilityControl.observeSchemaDrift(KnownCityIds.Batumi, capability)
-            },
-        )
-    }
+    adapters.filterIsInstance<BatumiThetaTransitProviderAdapter>().forEach { it.startLiveFeed(capabilityControl) }
     adapters.filterIsInstance<KutaisiAzryTransitProviderAdapter>().forEach { adapter ->
         adapter.startJourneyPlanning(
             enabled = { capabilityControl.current().cities[KnownCityIds.Kutaisi]?.city?.capabilities?.tripPlanning == true },

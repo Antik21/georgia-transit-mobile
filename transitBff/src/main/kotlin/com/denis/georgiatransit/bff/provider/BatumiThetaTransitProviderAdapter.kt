@@ -69,8 +69,8 @@ import org.slf4j.LoggerFactory
 
 private const val BatumiCityId = KnownCityIds.Batumi
 private const val BatumiProviderId = "theta"
-private const val BatumiMaximumBodyBytes = 2 * 1024 * 1024
-private const val BatumiMaximumRoutes = 128
+internal const val BatumiMaximumBodyBytes = 2 * 1024 * 1024
+internal const val BatumiMaximumRoutes = 128
 private const val BatumiMaximumStops = 2_000
 private const val BatumiMaximumStringBytes = 512
 private const val BatumiMaximumVehicles = 128
@@ -79,7 +79,7 @@ private val BatumiCatalogRefreshTtl = Duration.ofMinutes(10)
 private val BatumiFailedRefreshCooldown = Duration.ofSeconds(20)
 private val BatumiLiveCacheTtl = Duration.ofSeconds(4)
 internal val BatumiLiveMaximumAge = Duration.ofSeconds(60)
-private val BatumiGlobalFeedFreshAge = Duration.ofSeconds(15)
+internal val BatumiGlobalFeedFreshAge = Duration.ofSeconds(15)
 private val BatumiJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
 private val BatumiFeedLog = LoggerFactory.getLogger("TransitBff.BatumiFeed")
 
@@ -96,6 +96,7 @@ internal class BatumiThetaTransitProviderAdapter(
     private val allBusesClient: BatumiAllBusesClient? = null,
     private val cityFeedPollInterval: Duration = Duration.ofSeconds(5),
     private val observability: BffObservability? = null,
+    timetableDirectory: java.nio.file.Path? = null,
 ) : CityTransitProviderAdapter, ProviderCircuitProtectedAdapter, AutoCloseable {
     init { require(activation.isActivated) { "Batumi Theta adapter requires explicit operator activation" } }
 
@@ -112,6 +113,7 @@ internal class BatumiThetaTransitProviderAdapter(
         availability = CityAvailability(CityReadiness.PRODUCTION_READY, CitySource.REVIEWED_ADAPTER),
     )
 
+    private val stopTimetables = BatumiStopTimetables(timetableDirectory)
     private var lastKnownGood: TimedCatalog? = null
     private val journeyPlanning = BatumiJourneyPlanning(
         BatumiCityId, BatumiProviderId, Duration.ofDays(BatumiCatalogLkgDays), BatumiLiveMaximumAge, BatumiGlobalFeedFreshAge,
@@ -120,6 +122,7 @@ internal class BatumiThetaTransitProviderAdapter(
     private var lastRefreshFailureAt: Instant? = null
     private val catalogMutex = Mutex()
     private val liveMutex = Mutex()
+    private val routeHeadings = BatumiVehicleHeadings()
     /**
      * A short server-side continuity window for an arrivals board. Theta occasionally omits a
      * vehicle from one live response, and immediately replacing the board in that case creates
@@ -166,6 +169,9 @@ internal class BatumiThetaTransitProviderAdapter(
             }
         }
     }
+
+    internal suspend fun fetchBatBusRecoverySnapshot(): Instant =
+        fetchValidatedBatBusSnapshot(requireNotNull(allBusesClient), catalog(), clock).requireFreshSourceTimestamp()
 
     private suspend fun catalog(): BatumiCatalog = catalogMutex.withLock {
         val now = clock.instant()
@@ -239,6 +245,13 @@ internal class BatumiThetaTransitProviderAdapter(
         val snapshot = catalog()
         val stop = snapshot.stops.singleOrNull { it.id == stopId }
             ?: throw ProviderStopNotFound("The requested stop was not found")
+        val board = stopPredictions(snapshot, stop, limit)
+        return if (board.items.isEmpty() && !board.stale) {
+            stopTimetables.forStop(snapshot, stop, limit, board)
+        } else board
+    }
+
+    private suspend fun stopPredictions(snapshot: BatumiCatalog, stop: Stop, limit: Int): RealtimeArrivals {
         cityFeedWorker?.let {
             val global = globalSnapshot()
             return RealtimeArrivals(
@@ -267,8 +280,8 @@ internal class BatumiThetaTransitProviderAdapter(
             stale = stale || live.stale
             // A stale location remains useful on the map, but never produces a passenger ETA.
             if (!live.stale) {
-                val fresh = estimateArrivals(snapshot, routeId, stop, live)
-                estimates += reconcileArrivalCandidates(stop.id, routeId, live.observedAt, fresh)
+                val fresh = estimateBatumiArrivals(snapshot, routeId, live.vehicles, live.observedAt, stop.id)
+                estimates += reconcileArrivalCandidates(routeId, live.observedAt, fresh, stop.id)
             }
         }
         return RealtimeArrivals(
@@ -316,6 +329,7 @@ internal class BatumiThetaTransitProviderAdapter(
     }
     override suspend fun walkingEstimate(query: WalkingQuery): WalkingEstimate = unavailable()
     override fun close() {
+        stopTimetables.close()
         cityFeedWorker?.close()
         routeArrivalWorkers.close()
         allBusesClient?.close()
@@ -387,12 +401,8 @@ internal class BatumiThetaTransitProviderAdapter(
         }
         val arrivalsByRoute = mutableMapOf<String, List<Arrival>>()
         snapshot.routes.forEach { route ->
-            val fresh = estimateRouteArrivalCandidates(
-                snapshot,
-                route,
-                LiveSnapshot(trackedByRoute.getValue(route.id), observedAt, stale = false),
-            )
-            arrivalsByRoute[route.id] = reconcileRouteArrivalCandidates(route.id, observedAt, fresh)
+            val fresh = estimateBatumiArrivals(snapshot, route.id, trackedByRoute.getValue(route.id), observedAt)
+            arrivalsByRoute[route.id] = reconcileArrivalCandidates(route.id, observedAt, fresh)
         }
         return BatumiAllRoutesSnapshot(trackedByRoute, arrivalsByRoute, observedAt, source)
     }
@@ -418,7 +428,9 @@ internal class BatumiThetaTransitProviderAdapter(
             val response = client.getBusLocsOnRoute(rawRouteId)
             val observedAt = clock.instant()
             val parsed = BatumiThetaLiveParser.parse(response, route, observedAt)
-            LiveSnapshot(parsed, observedAt, stale = false).also { liveSnapshots[routeId] = TimedLiveSnapshot(it) }
+            val generation = BatumiLiveGeneration(BatumiLiveSource.THETA, mapOf(routeId to parsed), observedAt)
+            val tracked = routeHeadings.update(generation).vehiclesByRoute.getValue(routeId)
+            LiveSnapshot(tracked, observedAt, stale = false).also { liveSnapshots[routeId] = TimedLiveSnapshot(it) }
         } catch (failure: ProviderFailure) {
             val lkg = cached?.snapshot
             if (lkg != null && Duration.between(lkg.observedAt, now) <= BatumiLiveMaximumAge) {
@@ -426,40 +438,6 @@ internal class BatumiThetaTransitProviderAdapter(
             } else {
                 throw failure
             }
-        }
-    }
-
-    private fun estimateArrivals(
-        catalog: BatumiCatalog,
-        routeId: String,
-        stop: Stop,
-        live: LiveSnapshot,
-    ): List<EstimatedArrivalCandidate> {
-        val route = catalog.route(routeId)
-        val cycle = catalog.cycle(routeId)
-        val target = cycle.point(stop.id)
-        val metersPerSecond = catalog.movingMetersPerSecond(routeId)
-        return live.vehicles.mapNotNull { vehicle ->
-            val bus = projectVehicle(catalog, routeId, cycle, vehicle) ?: return@mapNotNull null
-            val distance = forwardCycleDistance(bus.alongMeters, target.cumulativeMeters, cycle.totalMeters)
-            val dwellStops = cycle.stopsBefore(bus.alongMeters, distance)
-            val etaMinutes = etaMinutes(distance, metersPerSecond, dwellStops) ?: return@mapNotNull null
-            val expected = live.observedAt.plusSeconds(etaMinutes * 60L)
-            EstimatedArrivalCandidate(
-                vehicleId = vehicle.vehicle.id,
-                arrival = Arrival(
-                    stopId = stop.id,
-                    routeId = routeId,
-                    vehicleId = vehicle.vehicle.id,
-                    // Theta has no passenger headsign. The route name is safe neutral context only.
-                    headsign = route.longName,
-                    expectedAt = expected.toString(),
-                    expectedInMinutes = etaMinutes,
-                    realtime = false,
-                    cancelled = false,
-                    source = ArrivalSource.CLIENT_ESTIMATE,
-                ),
-            )
         }
     }
 
@@ -471,10 +449,10 @@ internal class BatumiThetaTransitProviderAdapter(
         val estimates = if (live.stale) {
             emptyList()
         } else {
-            reconcileRouteArrivalCandidates(
+            reconcileArrivalCandidates(
                 route.id,
                 live.observedAt,
-                estimateRouteArrivalCandidates(snapshot, route, live),
+                estimateBatumiArrivals(snapshot, route.id, live.vehicles, live.observedAt),
             )
         }
         return RealtimeArrivals(
@@ -485,120 +463,35 @@ internal class BatumiThetaTransitProviderAdapter(
         )
     }
 
-    /** Preprojects route geometry once per GPS generation instead of once per stop request. */
-    private fun estimateRouteArrivalCandidates(
-        catalog: BatumiCatalog,
-        route: Route,
-        live: LiveSnapshot,
-    ): List<EstimatedArrivalCandidate> {
-        val cycle = catalog.cycle(route.id)
-        val metersPerSecond = catalog.movingMetersPerSecond(route.id)
-        validateEtaWorkload(listOf(live.vehicles.size to cycle.chain.size))
-        return live.vehicles.flatMap { vehicle ->
-            val bus = projectVehicle(catalog, route.id, cycle, vehicle) ?: return@flatMap emptyList()
-            cycle.chain.mapNotNull { target ->
-                val distance = forwardCycleDistance(bus.alongMeters, target.cumulativeMeters, cycle.totalMeters)
-                val dwellStops = cycle.stopsBefore(bus.alongMeters, distance)
-                val etaMinutes = etaMinutes(distance, metersPerSecond, dwellStops) ?: return@mapNotNull null
-                EstimatedArrivalCandidate(
-                    vehicleId = vehicle.vehicle.id,
-                    arrival = Arrival(
-                        stopId = target.stop.id,
-                        routeId = route.id,
-                        vehicleId = vehicle.vehicle.id,
-                        headsign = route.longName,
-                        expectedAt = live.observedAt.plusSeconds(etaMinutes * 60L).toString(),
-                        expectedInMinutes = etaMinutes,
-                        realtime = false,
-                        cancelled = false,
-                        source = ArrivalSource.CLIENT_ESTIMATE,
-                    ),
-                )
-            }
-        }
-    }
-
     /**
      * Keeps an individual vehicle through one missing or unclassifiable live snapshot. Its ETA
      * is still counted down from the previously accepted absolute time; a second new snapshot
      * without confirmation removes it. Only the normalized opaque vehicle ID may be published.
      */
     private suspend fun reconcileArrivalCandidates(
-        stopId: String,
         routeId: String,
         observedAt: Instant,
-        fresh: List<EstimatedArrivalCandidate>,
+        fresh: BatumiArrivalEstimates,
+        stopId: String? = null,
     ): List<Arrival> = arrivalCandidateMutex.withLock {
         pruneExpiredArrivalCandidates(observedAt)
-        val freshByVehicle = fresh.associateBy(EstimatedArrivalCandidate::vehicleId)
-        val matchingKeys = arrivalCandidates.keys.filter { it.stopId == stopId && it.routeId == routeId }
-
+        val freshByKey = fresh.candidates.associateBy { candidate ->
+            ArrivalCandidateKey(candidate.stopId, routeId, requireNotNull(candidate.vehicleId))
+        }
+        val matchingKeys = arrivalCandidates.keys.filter { it.routeId == routeId && (stopId == null || it.stopId == stopId) }
         matchingKeys.forEach { key ->
             val previous = arrivalCandidates[key] ?: return@forEach
-            val replacement = freshByVehicle[key.vehicleId]
-            when {
-                replacement != null -> arrivalCandidates[key] = ArrivalCandidateState(
-                    arrival = replacement.arrival,
-                    lastConfirmedAt = observedAt,
-                    lastEvaluatedAt = observedAt,
-                    consecutiveMisses = 0,
-                )
-                previous.lastEvaluatedAt >= observedAt -> Unit
-                else -> {
-                    val retained = previous.arrival.retimedFor(observedAt)
-                    val misses = previous.consecutiveMisses + 1
-                    if (retained == null || misses >= MaximumConsecutiveCandidateMisses) {
-                        arrivalCandidates.remove(key)
-                    } else {
-                        arrivalCandidates[key] = previous.copy(
-                            arrival = retained,
-                            lastEvaluatedAt = observedAt,
-                            consecutiveMisses = misses,
-                        )
-                    }
-                }
-            }
-        }
-        freshByVehicle.forEach { (vehicleId, candidate) ->
-            val key = ArrivalCandidateKey(stopId, routeId, vehicleId)
-            if (key !in arrivalCandidates) {
-                arrivalCandidates[key] = ArrivalCandidateState(
-                    arrival = candidate.arrival,
-                    lastConfirmedAt = observedAt,
-                    lastEvaluatedAt = observedAt,
-                    consecutiveMisses = 0,
-                )
-            }
-        }
-        arrivalCandidates
-            .asSequence()
-            .filter { (key, _) -> key.stopId == stopId && key.routeId == routeId }
-            .map { it.value.arrival }
-            .toList()
-    }
-
-    /** Applies the same one-generation continuity rule to the precomputed city-wide board. */
-    private suspend fun reconcileRouteArrivalCandidates(
-        routeId: String,
-        observedAt: Instant,
-        fresh: List<EstimatedArrivalCandidate>,
-    ): List<Arrival> = arrivalCandidateMutex.withLock {
-        pruneExpiredArrivalCandidates(observedAt)
-        val freshByKey = fresh.associateBy { candidate ->
-            ArrivalCandidateKey(candidate.arrival.stopId, routeId, candidate.vehicleId)
-        }
-        val matchingKeys = arrivalCandidates.keys.filter { it.routeId == routeId }
-        matchingKeys.forEach { key ->
-            val previous = arrivalCandidates[key] ?: return@forEach
+            if (previous.lastEvaluatedAt > observedAt) return@forEach
             val replacement = freshByKey[key]
             when {
                 replacement != null -> arrivalCandidates[key] = ArrivalCandidateState(
-                    arrival = replacement.arrival,
+                    arrival = replacement,
                     lastConfirmedAt = observedAt,
                     lastEvaluatedAt = observedAt,
                     consecutiveMisses = 0,
                 )
-                previous.lastEvaluatedAt >= observedAt -> Unit
+                key.vehicleId in fresh.directionChecked -> arrivalCandidates.remove(key)
+                previous.lastEvaluatedAt == observedAt -> Unit
                 else -> {
                     val retained = previous.arrival.retimedFor(observedAt)
                     val misses = previous.consecutiveMisses + 1
@@ -617,7 +510,7 @@ internal class BatumiThetaTransitProviderAdapter(
         freshByKey.forEach { (key, candidate) ->
             if (key !in arrivalCandidates) {
                 arrivalCandidates[key] = ArrivalCandidateState(
-                    arrival = candidate.arrival,
+                    arrival = candidate,
                     lastConfirmedAt = observedAt,
                     lastEvaluatedAt = observedAt,
                     consecutiveMisses = 0,
@@ -627,7 +520,7 @@ internal class BatumiThetaTransitProviderAdapter(
         pruneExpiredArrivalCandidates(observedAt)
         arrivalCandidates
             .asSequence()
-            .filter { (key, _) -> key.routeId == routeId }
+            .filter { (key, _) -> key.routeId == routeId && (stopId == null || key.stopId == stopId) }
             .map { it.value.arrival }
             .toList()
     }
@@ -663,7 +556,6 @@ internal data class BatumiAllRoutesSnapshot(
 )
 private data class GlobalSnapshotResult(val snapshot: BatumiAllRoutesSnapshot, val stale: Boolean)
 internal data class BatumiLiveVehicle(val vehicle: Vehicle, val status: Int?)
-private data class EstimatedArrivalCandidate(val vehicleId: String, val arrival: Arrival)
 private data class ArrivalCandidateKey(val stopId: String, val routeId: String, val vehicleId: String)
 private data class ArrivalCandidateState(
     val arrival: Arrival,
@@ -958,38 +850,6 @@ internal object BatumiThetaLiveParser {
     private fun invalid(): Nothing = throw ProviderNormalizedSchemaFailure("Batumi live schema validation failed")
 }
 
-/** Defensive parser for the bulk BatBus live envelope; unknown route keys are ignored. */
-internal object BatumiAllBusesParser {
-    fun parse(payload: String, catalog: BatumiCatalog, observedAt: Instant): Map<String, List<BatumiLiveVehicle>> {
-        if (payload.toByteArray(StandardCharsets.UTF_8).size > BatumiMaximumBodyBytes) invalid()
-        val root = try {
-            BatumiJson.parseToJsonElement(payload) as? JsonObject ?: invalid()
-        } catch (_: Exception) {
-            invalid()
-        }
-        val data = root["data"] as? JsonObject ?: invalid()
-        if (data.size > BatumiMaximumRoutes) invalid()
-        val normalizedByRaw = catalog.rawRouteIds.entries.associate { (normalized, raw) -> raw to normalized }
-        var totalVehicles = 0
-        val result = mutableMapOf<String, List<BatumiLiveVehicle>>()
-        data.forEach { (rawRouteId, records) ->
-            val normalizedRouteId = normalizedByRaw[rawRouteId] ?: return@forEach
-            val route = catalog.route(normalizedRouteId)
-            val vehicles = BatumiThetaLiveParser.parse(
-                payload = JsonObject(mapOf("data" to records)).toString(),
-                route = route,
-                observedAt = observedAt,
-            )
-            totalVehicles += vehicles.size
-            if (totalVehicles > BatumiMaximumGlobalVehicles) invalid()
-            result[normalizedRouteId] = vehicles
-        }
-        return catalog.routes.associate { route -> route.id to result[route.id].orEmpty() }
-    }
-
-    private fun invalid(): Nothing = throw ProviderNormalizedSchemaFailure("Batumi global live schema validation failed")
-}
-
 internal data class RouteStop(val stop: Stop, val status: Int, val order: Int)
 internal data class RoutePoint(
     val stop: Stop,
@@ -1000,6 +860,9 @@ internal data class RoutePoint(
 internal data class RouteCycle(val chain: List<RoutePoint>, val totalMeters: Double) {
     private val byStopId = chain.associateBy { it.stop.id }
     private val cumulativeMeters = chain.map(RoutePoint::cumulativeMeters)
+    val segmentBearings = DoubleArray(chain.size) { i ->
+        travelBearing(chain[i].stop.position, chain[(i + 1) % chain.size].stop.position)
+    }
     val statuses: Set<Int> = chain.mapTo(mutableSetOf(), RoutePoint::status)
     fun point(stopId: String): RoutePoint = byStopId[stopId]
         ?: throw ProviderStopNotFound("The requested stop was not found on the route")

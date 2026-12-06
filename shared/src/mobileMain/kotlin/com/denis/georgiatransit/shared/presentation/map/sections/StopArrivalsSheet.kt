@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -83,6 +84,7 @@ import georgiatransit.shared.generated.resources.map_stop_arrivals_source_aggreg
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_approximate
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_official
 import georgiatransit.shared.generated.resources.map_stop_arrivals_source_schedule
+import georgiatransit.shared.generated.resources.map_stop_arrivals_interval
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stale
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stale_forecast
 import georgiatransit.shared.generated.resources.map_stop_arrivals_stop_details_unavailable
@@ -320,9 +322,11 @@ private fun StopRouteChip(
     background: Color,
     foreground: Color,
     isSelected: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val selectedLabel = stringResource(Res.string.map_stop_arrivals_selected_route)
     Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = background,
         tonalElevation = if (isSelected) TransitSpacing.ExtraSmall else 0.dp,
@@ -391,10 +395,12 @@ private fun StopArrivalsStatus(sheet: StopArrivalsSheetUi, onRetry: () -> Unit) 
 
 @Composable
 private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: Boolean) {
-    val routeLabel = row.routeBadge?.routeLabel ?: row.routeShortName
-    val routeTitle = row.routeBadge?.let { it.mode.routeTitle(it.routeLabel) }
+    val badge = row.routeBadge
+    val routeLabel = badge?.routeLabel ?: row.routeShortName
+    val routeTitle = badge?.let { it.mode.routeTitle(it.routeLabel) }
         ?: routeLabel ?: stringResource(Res.string.map_stop_arrivals_route_unavailable)
     val direction = row.headsign.takeIf { it.isNotBlank() && !it.equals(routeLabel, ignoreCase = true) }
+    val scheduleTimes = row.scheduleTimes
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
             .testTag(AutomationId.MapStopArrivalsRow)
@@ -402,26 +408,47 @@ private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: 
         horizontalArrangement = Arrangement.spacedBy(TransitSpacing.Small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier.widthIn(min = 40.dp).clearAndSetSemantics {},
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            row.routeBadge?.let { badge ->
-                Box(
-                    modifier = Modifier
-                        .sizeIn(minWidth = 32.dp, minHeight = 32.dp)
-                        .background(Color(badge.backgroundArgb), TransitShapes.Full)
-                        .padding(horizontal = TransitSpacing.ExtraSmall, vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        badge.routeLabel,
-                        color = Color(badge.textArgb),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+        when {
+            badge != null -> {
+                val badgeModifier = if (scheduleTimes == null) {
+                    Modifier.widthIn(min = 40.dp).clearAndSetSemantics {}
+                } else {
+                    val selectedLabel = stringResource(Res.string.map_stop_arrivals_selected_route)
+                    Modifier.semantics {
+                        contentDescription = if (badge.isSelected) "${badge.routeLabel}. $selectedLabel" else badge.routeLabel
+                        selected = badge.isSelected
+                    }
+                }
+                Box(badgeModifier, contentAlignment = Alignment.CenterStart) {
+                    Box(
+                        modifier = Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                            .background(Color(badge.backgroundArgb), TransitShapes.Full)
+                            .padding(horizontal = TransitSpacing.ExtraSmall, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            badge.routeLabel, color = Color(badge.textArgb),
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
+            scheduleTimes != null -> Text(routeTitle)
+            else -> Spacer(Modifier.widthIn(min = 40.dp))
+        }
+        if (scheduleTimes != null) {
+            val headway = row.headwayMinutes?.let { stringResource(Res.string.map_stop_arrivals_interval, it) }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                if (scheduleTimes.isNotEmpty() || headway == null) {
+                    Text(
+                        scheduleTimes.joinToString("   ").ifEmpty { stringResource(Res.string.map_stop_arrivals_time_unavailable) },
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.End,
+                    )
+                }
+                headway?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End) }
+            }
+            return@Row
         }
         Column(
             modifier = Modifier.weight(1f),

@@ -106,6 +106,7 @@ class ProductAnalyticsRouteTest {
         for ((client, entrySource) in entrySources) {
             val opening = AnalyticsRequest(client, DeviceId, 1_000, 1_000)
             val launch = opening.toAmplitudeEvent()
+            assertEquals(DeviceId, launch.getValue("user_id").jsonPrimitive.content)
             val userProperties = launch.getValue("user_properties").jsonObject
             if (entrySource == null) {
                 assertEquals("\$identify", launch.getValue("event_type").jsonPrimitive.content)
@@ -119,6 +120,7 @@ class ProductAnalyticsRouteTest {
                 val nextSession = opening.copy(sessionId = 2_000, time = 2_000).toAmplitudeEvent()
                 assertNotEquals(launch["insert_id"], nextSession["insert_id"])
                 assertEquals(launch["device_id"], nextSession["device_id"])
+                assertEquals(launch["user_id"], nextSession["user_id"])
             }
 
             val zoom = opening.copy(time = 1_200, zoomType = "button")
@@ -141,11 +143,18 @@ class ProductAnalyticsRouteTest {
             Triple(view, "landing_page_viewed", """{"language":"fr"}"""),
             Triple(language, "landing_language_changed", """{"language":"fr","previous_language":"en"}"""),
             Triple(click, "landing_platform_clicked", """{"language":"fr","target_platform":"telegram_mini_app"}"""),
+            Triple(view.copy(language = "ar"), "landing_page_viewed", """{"language":"ar"}"""),
+            Triple(
+                language.copy(language = "uk", previousLanguage = "ar"),
+                "landing_language_changed",
+                """{"language":"uk","previous_language":"ar"}""",
+            ),
         )
         for ((interaction, eventType, properties) in cases) {
             val request = AnalyticsRequest("landing", DeviceId, 1_000, 1_100, landing = interaction)
             assertEquals(true, request.isValid())
             val payload = request.toAmplitudeEvent()
+            assertEquals(DeviceId, payload.getValue("user_id").jsonPrimitive.content)
             assertEquals(eventType, payload.getValue("event_type").jsonPrimitive.content)
             assertEquals(Json.parseToJsonElement(properties), payload["event_properties"])
             assertEquals(payload["insert_id"], request.copy(time = 1_200).toAmplitudeEvent()["insert_id"])

@@ -31,11 +31,7 @@ internal class MapOverlaySources {
             lastStopSourceRevision = renderState.stopSourceRevision
         }
         if (lastPolylineSourceRevision != renderState.polylineSourceRevision) {
-            loadedStyle.setSourceFeatures(POLYLINES_SOURCE_ID, polylineFeatures(renderState.polylines, emphasized = false))
-            loadedStyle.setSourceFeatures(
-                EMPHASIZED_POLYLINES_SOURCE_ID,
-                polylineFeatures(renderState.polylines, emphasized = true),
-            )
+            loadedStyle.setSourceFeatures(POLYLINES_SOURCE_ID, polylineFeatures(renderState.polylines))
             lastPolylineSourceRevision = renderState.polylineSourceRevision
         }
         if (lastUserLocation != renderState.userLocation) {
@@ -104,17 +100,17 @@ private fun ordinaryStopFeatures(renderState: MapRenderState): FeatureCollection
 
 private fun polylineFeatures(
     polylines: List<MapPolyline>,
-    emphasized: Boolean,
 ): FeatureCollection = FeatureCollection.fromFeatures(
     polylines
         .take(MAX_POLYLINES)
-        .filter { it.isEmphasized == emphasized && it.routeId.value.isNotBlank() }
+        .filter { it.routeId.value.isNotBlank() }
         .mapIndexedNotNull { index, line ->
             // Preserve the authoritative common snapshot order. Both adapters apply the global
-            // cap before splitting into base and focused layers, then use the same point filter.
+            // cap before filtering invalid lines and points.
             val points = line.points.asSequence().filter(GeoPoint::isMapCoordinate).take(MAX_POLYLINE_POINTS).toList()
             points.takeIf(::isNonDegenerateLine)?.let { validPoints ->
                 Feature.fromGeometry(LineString.fromLngLats(validPoints.map(GeoPoint::asMapPoint))).also { feature ->
+                    feature.addBooleanProperty(ROUTE_FOCUSED_PROPERTY, line.isEmphasized)
                     feature.addStringProperty(FEATURE_ID_PROPERTY, "polyline-$index")
                     feature.addStringProperty(ROUTE_COLOR_PROPERTY, line.routeColorArgb.asMapColor())
                     feature.addNumberProperty(ROUTE_WIDTH_PROPERTY, line.strokeWidth.safePolylineWidth())

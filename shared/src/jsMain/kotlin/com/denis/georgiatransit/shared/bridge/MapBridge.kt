@@ -65,6 +65,8 @@ class ArrivalItem(
     val headsign: String,
     val timeKind: String,
     val minutes: Int?,
+    val scheduleTimes: String?,
+    val headwayMinutes: Int?,
     val source: String,
     val routeColor: String? = null,
     val routeTextColor: String? = null,
@@ -438,6 +440,8 @@ private fun StopArrivalsSheetUi.toJs(): ArrivalsState = ArrivalsState(
                 is StopArrivalTimeUi.Minutes -> "minutes"
                 StopArrivalTimeUi.Unavailable -> "unavailable"
             },
+            headwayMinutes = row.headwayMinutes,
+            scheduleTimes = row.scheduleTimes?.joinToString("   "),
             minutes = (row.time as? StopArrivalTimeUi.Minutes)?.value,
             source = row.source.name,
             routeColor = row.routeBadge?.backgroundArgb?.toCssColor(),

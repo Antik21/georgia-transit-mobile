@@ -2,6 +2,7 @@ import type { getCopy } from "./copy";
 import type { PlannerEndpoint, PlannerLeg, PlannerOption, PlannerSide, PlannerState } from "./contracts";
 import { applyRouteColors, button, element, heading, icon, status } from "./dom";
 import { mapIcon } from "./map-icons";
+import { endpointBadge } from "./planner-endpoint-badge";
 
 type Copy = ReturnType<typeof getCopy>;
 
@@ -79,12 +80,6 @@ function endpointChip(side: PlannerSide, kind: PlannerEndpoint["kind"], copy: Co
   chip.append(endpointBadge(side), element("span", "visually-hidden", `${direction} `),
     element("span", "planner-endpoint-chip-label", label));
   return chip;
-}
-
-function endpointBadge(side: PlannerSide) {
-  const badge = element("span", `planner-endpoint-badge planner-endpoint-${side}`, side === "origin" ? "A" : "B");
-  badge.setAttribute("aria-hidden", "true");
-  return badge;
 }
 
 function formHeader(state: PlannerState, copy: Copy, actions: PlannerActions) {

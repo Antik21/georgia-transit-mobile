@@ -206,6 +206,7 @@ data class Arrival(
     val realtime: Boolean,
     val cancelled: Boolean,
     val source: ArrivalSource,
+    val headwayMinutes: Int? = null,
 )
 
 @Serializable

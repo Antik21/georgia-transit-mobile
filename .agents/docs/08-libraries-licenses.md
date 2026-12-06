@@ -23,6 +23,13 @@ Analytics SDKs support the existing Android and iOS targets and the free
 Amplitude plan. See [ADR 0033](../../docs/adr/0033-native-amplitude.md) for the
 approved event categories, data controls, and dependency sources.
 
+Android uses Google's Play Install Referrer 2.2 to read the campaign from the local Play Store
+service. The library supports the app's minimum SDK, has no transitive dependencies and adds no
+per-event fee. Google distributes it under the Android SDK License. The adapter sends the
+source category to the existing Amplitude project.
+[Android guide](https://developer.android.com/google/play/installreferrer/library) ·
+[Published license and dependency metadata](https://dl.google.com/dl/android/maven2/com/android/installreferrer/installreferrer/2.2/installreferrer-2.2.pom)
+
 ## Kotlin/JS time zones
 
 The shared JavaScript target uses `@js-joda/timezone` (BSD-3-Clause) to load IANA

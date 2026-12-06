@@ -244,16 +244,17 @@ class MapVehicleRealtimeViewModelTest {
     }
 
     @Test
-    fun acceptedLocationUpdatePublishesIntermediatePositionFramesInsteadOfJumpingAtTheNextPoll() = runTest {
+    fun movingVehicleKeepsItsPositionBearingAndPollScheduleWhileAnotherRouteChanges() = runTest {
         val target = origin.copy(longitude = origin.longitude + 0.0002)
-        val repository = ScriptedVehicleRepository(routes = listOf(route(routeA))).apply {
-            vehicleHandler = { _, routeId ->
+        val repository = ScriptedVehicleRepository(routes = listOf(route(routeA), route(routeB))).apply {
+            vehicleHandler = vehicleHandler@{ _, routeId ->
                 requests += routeId
+                if (routeId == routeB) return@vehicleHandler TransitLoadResult.Data(page(emptyList()), TransitFreshness.Network)
                 val observation = now + (requests.size - 1).toLong().toDuration(DurationUnit.SECONDS)
                 val position = if (requests.size == 1) origin else target
                 TransitLoadResult.Data(
                     page(
-                        items = listOf(vehicle("moving", routeId, position, observation)),
+                        items = listOf(vehicle("moving", routeId, position, observation).copy(bearing = null)),
                         observedAt = observation,
                     ),
                     TransitFreshness.Network,
@@ -287,6 +288,21 @@ class MapVehicleRealtimeViewModelTest {
             assertTrue(animatedPosition.longitude > origin.longitude, "the frame ticker must advance beyond the old location")
             assertTrue(animatedPosition.longitude < target.longitude, "the marker must still be between observations")
             assertTrue(animated.vehicleSourceRevision > acceptedRevision, "an intermediate GeoJSON frame must be published")
+
+            val marker = animated.vehicles.single()
+            assertEquals(90.0, checkNotNull(marker.bearingDegrees), 0.01)
+            session.selectRoutes(repository.city.id, setOf(routeA, routeB))
+            this@runTest.runCurrent()
+            assertEquals(marker, viewModel.container.stateFlow.value.renderState?.vehicles?.single())
+            viewModel.dispatchAction(Action.RemoveRouteGeometry(routeB))
+            this@runTest.runCurrent()
+            assertEquals(marker, viewModel.container.stateFlow.value.renderState?.vehicles?.single())
+            this@runTest.advanceTimeBy(100)
+            this@runTest.runCurrent()
+            val continued = requireNotNull(viewModel.container.stateFlow.value.renderState).vehicles.single()
+            assertTrue(continued.position.longitude > marker.position.longitude)
+            assertEquals(marker.bearingDegrees, continued.bearingDegrees)
+            assertEquals(listOf(routeA, routeA, routeB), repository.requests)
 
             cancelViewModel(viewModel)
             cancelAndIgnoreRemainingItems()
@@ -344,15 +360,16 @@ class MapVehicleRealtimeViewModelTest {
     @Test
     fun committedReplacementCancelsRemovedRouteAndNeverPublishesItsLateVehicleFrame() = runTest {
         val lateA = CompletableDeferred<TransitLoadResult<VehiclePage>>()
+        val firstC = CompletableDeferred<Unit>()
         val repository = ScriptedVehicleRepository(routes = listOf(route(routeA), route(routeB), route(routeC))).apply {
             vehicleHandler = { _, routeId ->
                 requests += routeId
                 when (routeId) {
                     routeA -> withContext(NonCancellable) { lateA.await() }
-                    routeB, routeC -> TransitLoadResult.Data(
-                        page(listOf(vehicle("${routeId.value}-${requests.count { it == routeId }}", routeId))),
-                        TransitFreshness.Network,
-                    )
+                    routeB, routeC -> {
+                        if (routeId == routeC) firstC.await()
+                        TransitLoadResult.Data(page(listOf(vehicle(routeId.value, routeId))), TransitFreshness.Network)
+                    }
                     else -> error("Unexpected route request: $routeId")
                 }
             }
@@ -373,14 +390,18 @@ class MapVehicleRealtimeViewModelTest {
             this@runTest.runCurrent()
             assertEquals(listOf(routeA, routeB), repository.requests)
 
+            val retained = viewModel.container.stateFlow.value.renderState?.vehicles?.single()
             assertTrue(session.selectRoutes(repository.city.id, linkedSetOf(routeB, routeC)))
             this@runTest.runCurrent()
 
             assertEquals(
-                listOf(routeA, routeB, routeB, routeC),
+                listOf(routeA, routeB, routeC),
                 repository.requests,
-                "Replacement may restart a retained route, but it must never request removed A again.",
+                "Only the newly selected route starts polling.",
             )
+            assertEquals(retained, viewModel.container.stateFlow.value.renderState?.vehicles?.single())
+            firstC.complete(Unit)
+            this@runTest.runCurrent()
             val afterReplacement = viewModel.container.stateFlow.value
             assertEquals(
                 setOf(routeB, routeC),
@@ -402,7 +423,7 @@ class MapVehicleRealtimeViewModelTest {
                 "A late result from a removed route must not resurrect its marker.",
             )
             assertEquals(
-                listOf(routeA, routeB, routeB, routeC),
+                listOf(routeA, routeB, routeC),
                 repository.requests,
                 "Polling is driven only by the committed, resolved active selection.",
             )

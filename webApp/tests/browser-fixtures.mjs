@@ -20,7 +20,7 @@ export const stopPinGlyphColor = [52, 65, 85];
 export const fixtureVehiclesPath = `/v1/cities/${fixtureCityId}/vehicles`;
 export const fixtureAttribution = 'Fixture tiles';
 // Toggled by the smoke to exercise the local-style fallback and its recovery.
-export const fixtureControl = { failStyle: false, failVectorTile: false, staleVehicles: false, telegram: true, vehicleAdvanced: false, planStatus: 200, styleHold: null, runtimeHold: null, nearbyStopsHold: null, routeShapeHold: null, vehicleHold: null, lastPlan: null, boardingBusOutsidePlan: false };
+export const fixtureControl = { failStyle: false, failVectorTile: false, staleVehicles: false, telegram: true, vehicleAdvanced: false, planStatus: 200, styleHold: null, runtimeHold: null, nearbyStopsHold: null, routeShapeHold: null, vehicleHold: null, scheduledArrivals: false, lastPlan: null, boardingBusOutsidePlan: false };
 export const plannerRouteColors = { orange: [228, 87, 46], yellow: [242, 193, 78] };
 // The planned bus and one following arrival at the first boarding stop.
 export const plannerArrivalMinutes = { orange: [3, 11], yellow: [5] };
@@ -293,6 +293,22 @@ function vehicles(routeId) {
 }
 
 function arrivals() {
+  if (fixtureControl.scheduledArrivals) {
+    return {
+      items: ['2030-01-01T19:55:00Z', '2030-01-01T20:05:00Z'].map((scheduledAt) => ({
+        stopId: fixtureStopId,
+        routeId: fixtureRouteId,
+        headsign: localized(fixtureHeadsign),
+        scheduledAt,
+        realtime: false,
+        cancelled: false,
+        source: 'SCHEDULE',
+      })),
+      source: 'SCHEDULE',
+      observedAt: '2030-01-01T19:00:00Z',
+      stale: false,
+    };
+  }
   return {
     items: [{
       stopId: fixtureStopId,

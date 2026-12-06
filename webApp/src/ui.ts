@@ -689,7 +689,11 @@ function renderArrivals(arrivals: ArrivalsState, copy: Copy, actions: ViewAction
   const dismiss = button("back-button", "", actions.dismissArrivals, "dismiss-arrivals");
   dismiss.dataset.focusKey = "dismiss";
   dismiss.append(icon("arrow-left"), element("span", "", copy.closeArrivals));
-  panel.append(dismiss, heading(arrivals.stopName));
+  const showScheduleInHeader = arrivals.rows.length > 0 && arrivals.rows.every((row) => row.source === "Schedule");
+  const header = element("header", "arrivals-heading");
+  if (showScheduleInHeader) header.append(element("p", "arrival-source", copy.scheduled));
+  header.append(heading(arrivals.stopName));
+  panel.append(dismiss, header);
   if (arrivals.routes.length) {
     const routes = element("section", "stop-routes");
     routes.setAttribute("aria-label", copy.stopRoutes);
@@ -723,10 +727,8 @@ function renderArrivals(arrivals: ArrivalsState, copy: Copy, actions: ViewAction
     for (const arrival of arrivals.rows) {
       const row = element("li", "arrival-row");
       row.dataset.testid = "arrival-row";
-      const detail = element("div", "arrival-details");
-      detail.append(element("span", "arrival-destination", arrival.headsign || copy.destinationUnavailable));
-      const source = arrivalSource(copy, arrival.source);
-      if (source) detail.append(element("span", "arrival-source", source));
+      const isSchedule = arrival.scheduleTimes != null;
+      const source = showScheduleInHeader ? null : arrivalSource(copy, arrival.source);
       const eta = arrival.timeKind === "arriving" ? copy.arriving
         : arrival.timeKind === "minutes" && arrival.minutes != null ? `${arrival.minutes} ${copy.minutes}`
           : copy.timeUnavailable;
@@ -738,7 +740,18 @@ function renderArrivals(arrivals: ArrivalsState, copy: Copy, actions: ViewAction
         if (arrival.routeColor && arrival.routeTextColor) applyRouteColors(badge, arrival.routeColor, arrival.routeTextColor);
         row.append(badge);
       }
-      row.append(detail, time);
+      if (!isSchedule || source) {
+        const detail = element("div", "arrival-details");
+        if (!isSchedule) detail.append(element("span", "arrival-destination", arrival.headsign || copy.destinationUnavailable));
+        if (source) detail.append(element("span", "arrival-source", source));
+        row.append(detail);
+      }
+      if (isSchedule) {
+        const interval = arrival.headwayMinutes ? copy.serviceInterval.replace("%1$s", String(arrival.headwayMinutes)) : "";
+        time.textContent = [arrival.scheduleTimes, interval].filter(Boolean).join("   ") || copy.timeUnavailable;
+        time.dataset.kind = "schedule";
+      }
+      row.append(time);
       rows.append(row);
     }
     panel.append(rows);

@@ -102,7 +102,9 @@ rename/file-and-directory-fsync safeguards as capability history, and survives
 restart. If its durable state cannot be read/written, the BFF fails closed
 rather than continuing to call a provider.
 
-Recovery is deliberately manual:
+An operator can recover a latched capability with the sequence below.
+Batumi positions and arrivals also have
+[automatic recovery](../adr/0035-batumi-live-auto-recovery.md).
 
 1. Capture the bounded metric/audit evidence and provider-safe reproduction.
    Never attach raw response bodies, URLs, target IDs, keys, or user locations.

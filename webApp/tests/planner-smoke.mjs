@@ -160,6 +160,37 @@ export function plannerSmoke({ send, evaluate, waitFor, tap, visible, testId, ma
     }))`);
   }
 
+  async function assertBadgesCentered(container) {
+    const offsets = await evaluate(`(async () => {
+      const badges = [...document.querySelectorAll('${container} .planner-endpoint-badge')];
+      return Promise.all(badges.map(async badge => {
+        const svg = badge.querySelector('svg');
+        if (!svg) return { letter: badge.textContent, missingGlyph: true };
+        const circle = badge.getBoundingClientRect(), glyph = svg.getBoundingClientRect();
+        const image = new Image();
+        const copy = svg.cloneNode(true);
+        copy.setAttribute('width', '128'); copy.setAttribute('height', '128');
+        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+        await image.decode();
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
+        const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, 128, 128).data;
+        let left = 128, right = -1, top = 128, bottom = -1;
+        for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+          if (pixels[(y * 128 + x) * 4 + 3] < 32) continue;
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+        return { letter: badge.textContent, painted: right >= left,
+          x: glyph.x + glyph.width / 2 - circle.x - circle.width / 2 + ((left + right) / 2 - 63.5) * glyph.width / 128,
+          y: glyph.y + glyph.height / 2 - circle.y - circle.height / 2 + ((top + bottom) / 2 - 63.5) * glyph.height / 128 };
+      }));
+    })()`);
+    assert.deepEqual(offsets.map(item => item.letter), ['A', 'B']);
+    assert.ok(offsets.every(item => item.painted && Math.abs(item.x) <= 0.25 && Math.abs(item.y) <= 0.25),
+      `Visible A/B glyphs must be centred in ${container}: ${JSON.stringify(offsets)}`);
+  }
+
   function isRounded(point) {
     return [point.latitude, point.longitude].every((value) => Math.abs(value * 1e4 - Math.round(value * 1e4)) < 1e-6);
   }
@@ -179,10 +210,12 @@ export function plannerSmoke({ send, evaluate, waitFor, tap, visible, testId, ma
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${testId('planner-pin-card')} button')]
         .map(button => [button.querySelector('.planner-endpoint-badge')?.textContent, button.lastElementChild?.textContent])`),
       [['A', 'From here'], ['B', 'To here']]);
+      await assertBadgesCentered(testId('planner-pin-card'));
       await tap(testId('planner-route-here'));
       await waitFor('Route here opens the planner and asks for the start point',
         `${panel} && ${endpoint('origin')} === 'Not chosen' && ${endpoint('destination')} === 'Point on map'
         && ${expanded('origin')} && !(${expanded('destination')}) && !${visible(testId('planner-pick-destination'))}`);
+      await assertBadgesCentered(testId('planner-panel'));
       assert.equal(planRequests.length, 0, 'Without a granted location the planner waits for a start point');
       await tap(testId('planner-destination-toggle'));
       await waitFor('Expanding B closes A and highlights the selected map option',
@@ -214,6 +247,7 @@ export function plannerSmoke({ send, evaluate, waitFor, tap, visible, testId, ma
           && ${optionText(0)}.includes('Walk to the destination: 300 m · 4 min')
           && ${optionText(0)}.includes('6 stops · 11 min')
           && ${visible(testId('planner-disclaimer'))}`);
+      await assertBadgesCentered('.planner-results-header');
       const resultsLayout = await evaluate(`(() => {
         const header = document.querySelector('.planner-results-header');
         const edit = header.querySelector('${testId('planner-edit')}');

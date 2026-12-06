@@ -98,9 +98,9 @@ paths:
                   description: Language changes supply previousLanguage. Platform clicks supply targetPlatform.
                   properties:
                     action: {type: string, enum: [page_viewed, language_changed, platform_clicked]}
-                    language: {type: string, enum: [en, ka, ru, zh-Hans, fr, de, th]}
+                    language: {type: string, enum: [en, ka, ru, zh-Hans, fr, de, th, ar, uk]}
                     eventId: {type: string, format: uuid}
-                    previousLanguage: {type: string, enum: [en, ka, ru, zh-Hans, fr, de, th]}
+                    previousLanguage: {type: string, enum: [en, ka, ru, zh-Hans, fr, de, th, ar, uk]}
                     targetPlatform: {type: string, enum: [web, telegram_mini_app, android, ios]}
       responses:
         '204':
@@ -714,6 +714,7 @@ components:
         vehicleId: {$ref: '#/components/schemas/VehicleId'}
         tripId: {type: string}
         headsign: {$ref: '#/components/schemas/LocalizedText'}
+        headwayMinutes: {type: integer, minimum: 1, maximum: 1440, description: Published interval during service.}
         scheduledAt: {$ref: '#/components/schemas/UtcTimestamp'}
         expectedAt: {$ref: '#/components/schemas/UtcTimestamp'}
         expectedInMinutes: {type: integer, minimum: 0}

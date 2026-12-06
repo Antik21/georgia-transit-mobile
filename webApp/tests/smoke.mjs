@@ -54,7 +54,7 @@ try {
   await send('Runtime.enable');
   await send('Fetch.enable', { patterns: [{ urlPattern: 'https://*/*' }, { urlPattern: 'http://*/*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
   const navigation = await send('Page.navigate', { url: `${origin}/` });
   assert.equal(navigation.errorText, undefined, navigation.errorText);
 
@@ -289,6 +289,38 @@ try {
   await waitFor('Tile source attribution is visible', tileAttribution);
   await waitFor('The map displays the credit for a city with public attribution', visible(`.map-credits ${cityCredit}`));
   await waitFor('Nearby stops load as map pins only', async () => Boolean(await stopPinPoint()) && await evaluate(`${panelCollapsed} && !${visible(testId('map-content-status'))}`));
+  function mapCenter() {
+    return evaluate(`(() => {
+      const rect = document.querySelector('.maplibregl-canvas').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+  }
+  const twistCenter = await mapCenter();
+  // The fixture stop is at the camera centre; rotate off-centre so its pixels visibly move.
+  twistCenter.x -= 70;
+  const stopBeforeTwist = await stopPinPoint();
+  async function twistMap(direction) {
+    for (let degrees = 0; degrees <= 60; degrees += 10) {
+      const radians = direction * degrees * Math.PI / 180;
+      const touchPoints = [-1, 1].map((side, id) => ({
+        id, x: twistCenter.x + side * 60 * Math.cos(radians), y: twistCenter.y + side * 60 * Math.sin(radians),
+      }));
+      await send('Input.dispatchTouchEvent', { type: degrees ? 'touchMove' : 'touchStart', touchPoints });
+    }
+    await delay(200);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  await twistMap(1);
+  await waitFor('A two-finger twist rotates the rendered stop around the map centre', async () => {
+    const stop = await stopPinPoint();
+    return stop && Math.hypot(stop.x - stopBeforeTwist.x, stop.y - stopBeforeTwist.y) > 10;
+  });
+  assert.equal(await evaluate("document.querySelector('.maplibregl-ctrl-compass')"), null, 'Rotation works without a compass');
+  await twistMap(-1);
+  await waitFor('The reverse twist restores the stop position', async () => {
+    const stop = await stopPinPoint();
+    return stop && Math.hypot(stop.x - stopBeforeTwist.x, stop.y - stopBeforeTwist.y) < 3;
+  });
   await tapAt(await stopPinPoint());
   await waitFor('ETA panel shows BFF arrival', etaVisible);
   const stopOpenEvents = () => analyticsRequests.filter((event) => event.stopOpening);
@@ -314,12 +346,21 @@ try {
   assert.notEqual(stopOpenEvents()[1].stopOpening.eventId, stopOpenEvents()[0].stopOpening.eventId);
   await tap(testId('dismiss-arrivals'));
   await waitFor('In-app close collapses the panel back to the map', `!${arrivalsPanel} && ${panelCollapsed}`);
+  await waitFor('The stop pin is available for the timetable', async () => Boolean(await stopPinPoint()));
+  fixtureControl.scheduledArrivals = true;
+  await tapAt(await stopPinPoint());
+  await waitFor('The timetable shows one source above the stop name and clock times across midnight', `(() => {
+    const panel = document.querySelector('${testId('arrivals-panel')}');
+    const headerSource = panel?.querySelector('.arrivals-heading > .arrival-source');
+    const time = panel?.querySelector('[data-kind="schedule"]');
+    return headerSource?.nextElementSibling?.matches('h1') && panel.querySelectorAll('.arrival-source').length === 1
+      && time?.textContent.trim().split(/\\s+/).join(' ') === '23:55 00:05';
+  })()`);
+  fixtureControl.scheduledArrivals = false;
+  await tap(testId('dismiss-arrivals'));
+  await waitFor('Closing the timetable returns to the map', `!${arrivalsPanel} && ${panelCollapsed}`);
   let pinPoint;
   await waitFor('The stop pin settles after the ETA camera move', async () => Boolean(pinPoint = await stopPinPoint()));
-  const mapCenter = () => evaluate(`(() => {
-    const bounds = document.querySelector('.maplibregl-canvas').getBoundingClientRect();
-    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  })()`);
   const beforeSelection = await mapCenter();
 
   await tap(testId('open-routes'));
@@ -496,6 +537,7 @@ try {
   await waitFor('Reload restores the selected city', `performance.timeOrigin !== ${timeOrigin} && ${mapScreen} && ${panelCollapsed}`);
   await waitFor('Reload preserves the compact planner button', compactPlanner);
   await waitFor('Reload restores the selected route geometry', () => mapContainsColor(fixtureRouteColor, 75));
+  await waitFor('The restored route has a live vehicle before opening the picker', `${vehicleSummary}.includes('D1: 1, live')`);
   await tap(testId('open-routes'));
   await waitFor('Only the confirmed route persists after reload', `${routePressed(fixtureRouteId, true)} && ${routePressed(otherRouteId, false)}`);
   await tap(routeOption(otherRouteId));
@@ -509,15 +551,18 @@ try {
   fixtureControl.vehicleHold = incomingVehicles.promise;
   try {
     await tap(testId('cancel-routes'));
-    await waitFor('The map shows the route while vehicle positions load silently',
+    await waitFor('The map keeps the live route while the next vehicle response is pending',
       `${mapScreen} && !${routesScreen} && ${visible(testId('remove-route'))}
-      && ${vehicleSummary}.includes('Vehicle positions: loading.') && !document.querySelector('${testId('vehicle-status')}')`);
+      && ${vehicleSummary}.includes('D1: 1, live') && !document.querySelector('${testId('vehicle-status')}')`);
+    await waitFor('The retained vehicle stays on the canvas before the next response', () => mapContainsColor(vehicleHeadlightColor, 6));
     const removePoint = await touchTarget(testId('remove-route'));
+    fixtureControl.staleVehicles = true;
     incomingVehicles.resolve();
-    await waitFor('Positions arrive in the background', `${vehicleSummary}.includes('D1: 1, live')`);
+    await waitFor('The background response updates the retained vehicle status', `${vehicleSummary}.includes('showing older positions')`);
     assert.deepEqual(await touchTarget(testId('remove-route')), removePoint, 'The vehicle status must not move the route action');
     await tapAt(removePoint);
   } finally {
+    fixtureControl.staleVehicles = false;
     fixtureControl.vehicleHold = null;
     incomingVehicles.resolve();
   }
@@ -712,6 +757,10 @@ try {
   await waitFor('The browser opening records its own analytics client', () => analyticsRequests.some(
     (event) => event.client === 'web' && event.zoomType == null,
   ));
+  const browserOpening = analyticsRequests.find((event) => event.client === 'web');
+  const telegramOpening = analyticsRequests.find((event) => event.client === 'telegram_mini_app');
+  assert.notEqual(browserOpening.sessionId, telegramOpening.sessionId);
+  assert.equal(browserOpening.deviceId, telegramOpening.deviceId);
   await waitFor('The browser restores the most recently chosen city', () =>
     bffRequests.slice(requestsBeforeBrowserReload).includes(`/v1/cities/${otherCityId}/stops/nearby`));
   await waitFor('Previously granted browser geolocation locates the user on open', `${permissionIs('granted')} && !${visible(testId('location-status'))}`);

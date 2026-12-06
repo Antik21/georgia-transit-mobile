@@ -248,4 +248,5 @@
     <string name="language_title">Мова застосунку</string>
     <string name="language_system_default">Мова системи</string>
     <string name="language_apply">Застосувати</string>
+    <string name="map_stop_arrivals_interval">Інтервал руху · %1$d хв</string>
 </resources>

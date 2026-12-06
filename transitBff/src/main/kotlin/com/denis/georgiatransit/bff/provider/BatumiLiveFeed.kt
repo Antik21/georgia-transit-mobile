@@ -40,12 +40,9 @@ internal class BatumiLiveFeed(
         if (!enabled()) throw ProviderUnavailable("Batumi live polling is disabled")
         val startedAt = clock.instant()
         try {
-            val response = primary.getAllBuses()
-            val observedAt = clock.instant()
-            val vehicles = BatumiAllBusesParser.parse(response, catalog, observedAt)
-            validateEtaWorkload(catalog, vehicles)
+            val snapshot = fetchValidatedBatBusSnapshot(primary, catalog, clock)
             firstFailureAt = null
-            return BatumiLiveGeneration(BatumiLiveSource.BATBUS, vehicles, observedAt)
+            return snapshot.generation
         } catch (failure: ProviderFailure) {
             // A malformed primary is unavailable, but cannot disable an independent validated source.
             val schemaFailure = failure is ProviderNormalizedSchemaFailure || failure is ProviderJsonDecodeFailure
@@ -95,14 +92,8 @@ internal class BatumiLiveFeed(
         if (vehiclesByRoute.values.sumOf { it.size } > BatumiMaximumGlobalVehicles) {
             throw ProviderNormalizedSchemaFailure("Batumi fallback exceeds the global vehicle limit")
         }
-        validateEtaWorkload(catalog, vehiclesByRoute)
+        validateBatumiEtaWorkload(catalog, vehiclesByRoute)
         return BatumiLiveGeneration(BatumiLiveSource.THETA, vehiclesByRoute, entries.minOf { it.second })
-    }
-
-    private fun validateEtaWorkload(catalog: BatumiCatalog, vehicles: Map<String, List<BatumiLiveVehicle>>) {
-        validateEtaWorkload(catalog.routes.map { route ->
-            vehicles.getValue(route.id).size to catalog.cycle(route.id).chain.size
-        })
     }
 
     private companion object {

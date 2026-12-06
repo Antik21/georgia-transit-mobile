@@ -170,7 +170,7 @@ data class StopArrivalsSheetUi(
     val pageSource: ArrivalSourceUi? = null,
     /** Separate from page/source state: stale data must never appear current. */
     val isStale: Boolean = false,
-    /** Kept separate so a poll retains the rendered header and row order. */
+    /** Feedback for a manual retry when there are no rows to keep on screen. */
     val isRefreshing: Boolean = false,
 )
 
@@ -184,6 +184,8 @@ data class StopArrivalRowUi(
     val routeId: RouteId? = null,
     /** Uses the same projected style as an active line, vehicle badge, and sheet header badge. */
     val routeBadge: StopRouteBadgeUi? = null,
+    val scheduleTimes: List<String>? = null,
+    val headwayMinutes: Int? = null,
 )
 
 @Immutable

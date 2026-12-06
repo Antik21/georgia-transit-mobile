@@ -12,6 +12,9 @@ import com.denis.georgiatransit.shared.domain.repository.TransitFreshness
 import com.denis.georgiatransit.shared.presentation.ui.RouteSelectionProjection
 import com.denis.georgiatransit.shared.presentation.ui.RouteSelectionProjector
 
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
 /** Pure, immutable projection of normalized arrival pages and route styles to sheet UI. */
 internal class StopArrivalsUiMapper(
     private val stop: TransitStop?,
@@ -45,8 +48,14 @@ internal class StopArrivalsUiMapper(
         freshness: TransitFreshness,
     ): StopArrivalsSheetUi = with(sheet) {
         val stop = stop ?: return@with sheet
-        val routeDetails = routeDetailsFor(stop.routeIds)
-        val pageDetails = page.toUiDetails(stop.id)
+        val routesAtStop = stop.routeIds.ifEmpty {
+            page.items.filter { it.stopId == stop.id }.map { it.routeId }.distinct()
+        }
+        val routeDetails = routeDetailsFor(routesAtStop)
+        val scheduledBoard = page.items.isNotEmpty() && page.items.all {
+            it.source == ArrivalSource.Schedule && (it.scheduledAt != null || it.headwayMinutes != null)
+        }
+        val pageDetails = if (scheduledBoard) page.scheduledDetails(stop.id, routeDetails.badges) else page.toUiDetails(stop.id)
         val completeDetails = pageDetails.copy(
             hasUnavailableRouteDetails = pageDetails.hasUnavailableRouteDetails || routeDetails.hasUnavailableDetails,
         )
@@ -61,6 +70,34 @@ internal class StopArrivalsUiMapper(
             isRefreshing = false,
         )
     }
+
+    private fun ArrivalPage.scheduledDetails(stopId: StopId, badges: List<StopRouteBadgeUi>): ArrivalUiDetails {
+        val byRoute = items.filter { it.stopId == stopId && !it.cancelled }.groupBy { it.routeId }
+        val badgeByRoute = badges.associateBy { it.routeId }
+        val zone = TimeZone.of("Asia/Tbilisi")
+        val rows = (badgeByRoute.keys + byRoute.keys).map { routeId ->
+            val departures = byRoute[routeId].orEmpty()
+            val badge = badgeByRoute[routeId] ?: routeDetailsFor(listOf(routeId)).badges.singleOrNull()
+            val times = departures.mapNotNull { it.scheduledAt }.filter { it >= observedAt }
+                .distinct().sorted().take(4).map { instant ->
+                    val local = instant.toLocalDateTime(zone)
+                    "${twoDigits(local.hour)}:${twoDigits(local.minute)}"
+                }
+            StopArrivalRowUi(
+                routeShortName = badge?.routeLabel,
+                headsign = "",
+                time = StopArrivalTimeUi.Unavailable,
+                source = ArrivalSourceUi.Schedule,
+                routeId = routeId,
+                routeBadge = badge,
+                scheduleTimes = times,
+                headwayMinutes = if (times.isEmpty()) departures.mapNotNull { it.headwayMinutes }.distinct().singleOrNull() else null,
+            )
+        }
+        return ArrivalUiDetails(rows, rows.any { it.routeBadge == null }, items.any { it.stopId != stopId })
+    }
+
+    private fun twoDigits(value: Int) = value.toString().padStart(2, '0')
 
     /**
      * Primary ordering is earliest known ETA. Equal ETAs retain BFF response order, which is the
@@ -112,7 +149,7 @@ internal class StopArrivalsUiMapper(
         freshness: TransitFreshness,
     ): StopArrivalsSheetState = when {
         freshness == TransitFreshness.StaleOffline -> StopArrivalsSheetState.Offline
-        items.isEmpty() -> StopArrivalsSheetState.NoArrivals
+        items.isEmpty() || (details.rows.isEmpty() && !details.hasRejectedRows) -> StopArrivalsSheetState.NoArrivals
         details.hasRejectedRows || details.hasUnavailableRouteDetails -> StopArrivalsSheetState.PartialData
         else -> StopArrivalsSheetState.Ready
     }

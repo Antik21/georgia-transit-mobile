@@ -1,12 +1,17 @@
 import { readFileSync } from "node:fs";
+import { batumiRoutes, tripPath } from "./batumi-trips.mjs";
 
 // Canonical route IDs and direction names from the production Transit BFF, 2026-11-25.
-const routeCatalogs = Object.fromEntries(["batumi", "kutaisi", "zugdidi"].map(city => [
-  city, JSON.parse(readFileSync(new URL(city === "kutaisi"
-    ? "../transitBff/src/main/resources/transit/kutaisi/route-names.json" : `./${city}-routes.json`, import.meta.url), "utf8")),
-]));
+const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const routeCatalogs = {
+  batumi: batumiRoutes,
+  kutaisi: read("../transitBff/src/main/resources/transit/kutaisi/route-names.json"),
+  zugdidi: read("./zugdidi-routes.json"),
+};
 
 const labels = {
+  ar: ["افتح خريطة حافلات باتومي", "مسارات حافلات باتومي", "مسارات أخرى", "أجرة الحافلة وطريقة الدفع", "0.70 لاري", "هذه الأجرة العادية عند الدفع ببطاقة النقل القابلة لإعادة الشحن. تُصدر البطاقة مجانًا. يمكنك أيضًا الدفع ببطاقة مصرفية لاتلامسية أو بهاتف يحمل البطاقة في Apple Pay أو Google Pay. يؤكد بنك جورجيا قبول بطاقات Visa وMastercard الصادرة عنه بالطريقتين.", "قرار البلدية بشأن الأجرة", "كيفية الحصول على بطاقة النقل", "تم التحقق في 25 نوفمبر 2026"],
+  uk: ["Відкрити карту автобусів Батумі", "Маршрути автобусів Батумі", "Інші маршрути", "Вартість проїзду й оплата", "0,70 ₾", "Стандартний тариф за оплати поповнюваною транспортною карткою. Картку видають безкоштовно. Можна також прикласти до валідатора безконтактну банківську картку або телефон із карткою в Apple Pay чи Google Pay. Bank of Georgia підтверджує обидва способи для своїх карток Visa та Mastercard.", "Постанова про тариф", "Як отримати транспортну картку", "Перевірено 25 листопада 2026 року"],
   th: ["เปิดแผนที่รถบัสบาตูมี", "เส้นทางรถบัสบาตูมี", "เส้นทางเพิ่มเติม", "ค่าโดยสารและการชำระเงิน", "0.70 ลารี", "ค่าโดยสารมาตรฐานพร้อมบัตรเดินทางแบบโหลดซ้ำได้ ซึ่งออกให้ฟรี คุณยังสามารถแตะบัตรธนาคารแบบไร้สัมผัสหรือโทรศัพท์ด้วยบัตรใน Apple Pay หรือ Google Pay ได้อีกด้วย Bank of Georgia ยืนยันสิ่งนี้สำหรับบัตร Visa และ Mastercard", "การตัดสินใจค่าโดยสารเมือง", "บัตรเดินทาง", "ตรวจสอบเมื่อ 25 พฤศจิกายน 2569"],
   en: ["Open the Batumi bus map", "Batumi bus routes", "More routes", "Fare and payment", "0.70 GEL", "Standard fare with a reloadable travel card, issued free of charge. You can also tap a contactless bank card or a phone with the card in Apple Pay or Google Pay. Bank of Georgia confirms this for its Visa and Mastercard cards.", "City fare decision", "Travel card", "Checked 25 November 2026"],
   ru: ["Открыть карту автобусов Батуми", "Маршруты автобусов Батуми", "Ещё маршруты", "Проезд и оплата", "0,70 ₾", "Стандартный тариф по пополняемой транспортной карте. Саму карту выдают бесплатно. Можно также приложить к валидатору бесконтактную банковскую карту или телефон с картой в Apple Pay или Google Pay. Bank of Georgia подтверждает оба способа для своих Visa и Mastercard.", "Постановление о тарифе", "Как получить карту", "Проверено 25 ноября 2026"],
@@ -39,15 +44,21 @@ const zugdidiCopy = {
 const cityCopy = { kutaisi: kutaisiCopy, zugdidi: zugdidiCopy };
 const fareDecisions = { batumi: "6766870", kutaisi: "5709565", zugdidi: "6885611" };
 
-export function routeGuide(city, language, escape) {
+export function routeGuide(city, language, escape, featuredNumber) {
   const routes = routeCatalogs[city];
   if (!routes) return null;
   const [batumiButton, batumiHeading, more, fare, batumiPrice, batumiPayment, decision, card, checked] = labels[language];
   const [button, heading, price, payment] = cityCopy[city]?.[language] ?? [batumiButton, batumiHeading, batumiPrice, batumiPayment];
   const map = `https://app.geotransit.com.ge/?city=${city}`;
-  const rows = routes.map(route => {
+  const featuredRoute = featuredNumber ? routes.find(route => route.number === featuredNumber) : undefined;
+  const orderedRoutes = featuredRoute ? [featuredRoute, ...routes.filter(route => route !== featuredRoute)] : routes;
+  const numberDirection = language === "ar" ? ' dir="ltr"' : "";
+  const detailArrow = language === "ar" ? "←" : "→";
+  const rows = orderedRoutes.map(route => {
     const name = route.name[language === "zh-Hans" ? "zh" : language];
-    return `<li><a href="${map}&amp;route=${encodeURIComponent(route.id)}"><b>${escape(route.number)}</b><span>${escape(name)}</span><span aria-hidden="true">↗</span></a></li>`;
+    const href = route === featuredRoute ? tripPath(route.number, language) : `${map}&amp;route=${encodeURIComponent(route.id)}`;
+    const arrow = route === featuredRoute ? detailArrow : "↗";
+    return `<li><a href="${href}"><b${numberDirection}>${escape(route.number)}</b><span>${escape(name)}</span><span aria-hidden="true">${arrow}</span></a></li>`;
   });
   const paymentSource = language === "ru" ? "https://visitbatumi.com/ru/munitsipalnyi-transport-666" : "https://visitbatumi.com/en/public-transport-981";
   const html = `<div class="wrap route-guide">

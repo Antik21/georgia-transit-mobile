@@ -2,6 +2,7 @@ import type { PlannerSide } from "./contracts";
 import type { getCopy } from "./copy";
 import { button, element } from "./dom";
 import { mapIcon } from "./map-icons";
+import { endpointBadge } from "./planner-endpoint-badge";
 
 type Copy = ReturnType<typeof getCopy>;
 type ScreenPoint = Readonly<{ x: number; y: number }>;
@@ -106,9 +107,7 @@ export function renderPlannerPin(
     const choice = button(onlySide ? "primary-button planner-pin-choice" : "planner-pin-choice", "",
       from ? actions.routeFromHere : actions.routeHere, from ? "planner-route-from-here" : "planner-route-here");
     if (!onlySide) {
-      const badge = element("span", "planner-endpoint-badge planner-endpoint-" + side, letters[side]);
-      badge.setAttribute("aria-hidden", "true");
-      choice.append(badge);
+      choice.append(endpointBadge(side));
     }
     choice.append(element("span", "", onlySide ? copy.plannerUsePoint : from ? copy.plannerRouteFromHere : copy.plannerRouteHere));
     choices.append(choice);

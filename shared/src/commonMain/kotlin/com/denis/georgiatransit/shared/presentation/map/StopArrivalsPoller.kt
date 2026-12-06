@@ -26,7 +26,6 @@ internal data class StopArrivalsRequest(
 
 internal sealed interface StopArrivalsEvent {
     val request: StopArrivalsRequest
-    data class Loading(override val request: StopArrivalsRequest) : StopArrivalsEvent
     data class Arrivals(
         override val request: StopArrivalsRequest,
         val result: TransitLoadResult<ArrivalPage>,
@@ -84,7 +83,6 @@ internal class StopArrivalsPoller(private val repository: TransitRepository) {
                         }
                     }
                 }
-                onEvent(StopArrivalsEvent.Loading(request))
                 val result = arrivalsLock.withLock {
                     if (!canContinue(request)) return@withLock null
                     try {
