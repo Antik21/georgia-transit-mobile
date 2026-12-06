@@ -1,0 +1,1 @@
+import{n as e}from"./georgia-transit-shared-CxpnXtL2.js";function t(t,n,r){let i=new URLSearchParams(window.location.search);return new e(t,n,r,i.get(`city`)||null,i.get(`route`)||null)}export{t as createTransitRuntime};
