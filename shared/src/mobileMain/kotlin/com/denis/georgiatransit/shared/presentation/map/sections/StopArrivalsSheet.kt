@@ -1,5 +1,6 @@
 package com.denis.georgiatransit.shared.presentation.map.sections
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -59,6 +61,7 @@ import com.denis.georgiatransit.shared.presentation.ui.component.ErrorState
 import com.denis.georgiatransit.shared.presentation.ui.component.LoadingState
 import com.denis.georgiatransit.shared.presentation.ui.component.TransitCloseButton
 import com.denis.georgiatransit.shared.presentation.ui.component.routeTitle
+import com.denis.georgiatransit.shared.presentation.ui.theme.TransitShapes
 import com.denis.georgiatransit.shared.presentation.ui.theme.TransitSpacing
 import georgiatransit.shared.generated.resources.Res
 import georgiatransit.shared.generated.resources.map_stop_arrivals_arriving
@@ -287,7 +290,7 @@ private fun StopArrivalsDetails(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (sheet.isRefreshing) {
+        if (sheet.isRefreshing && sheet.rows.isEmpty()) {
             Text(
                 stringResource(Res.string.map_stop_arrivals_refreshing),
                 modifier = Modifier.testTag(AutomationId.MapStopArrivalsRefreshing),
@@ -406,15 +409,32 @@ private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            badge != null -> StopRouteChip(
-                label = badge.routeLabel,
-                background = Color(badge.backgroundArgb),
-                foreground = Color(badge.textArgb),
-                isSelected = badge.isSelected,
-                modifier = if (scheduleTimes == null) Modifier.clearAndSetSemantics {} else Modifier,
-            )
+            badge != null -> {
+                val badgeModifier = if (scheduleTimes == null) {
+                    Modifier.widthIn(min = 40.dp).clearAndSetSemantics {}
+                } else {
+                    val selectedLabel = stringResource(Res.string.map_stop_arrivals_selected_route)
+                    Modifier.semantics {
+                        contentDescription = if (badge.isSelected) "${badge.routeLabel}. $selectedLabel" else badge.routeLabel
+                        selected = badge.isSelected
+                    }
+                }
+                Box(badgeModifier, contentAlignment = Alignment.CenterStart) {
+                    Box(
+                        modifier = Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp)
+                            .background(Color(badge.backgroundArgb), TransitShapes.Full)
+                            .padding(horizontal = TransitSpacing.ExtraSmall, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            badge.routeLabel, color = Color(badge.textArgb),
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
             scheduleTimes != null -> Text(routeTitle)
-            else -> Spacer(Modifier.width(40.dp))
+            else -> Spacer(Modifier.widthIn(min = 40.dp))
         }
         if (scheduleTimes != null) {
             val headway = row.headwayMinutes?.let { stringResource(Res.string.map_stop_arrivals_interval, it) }
