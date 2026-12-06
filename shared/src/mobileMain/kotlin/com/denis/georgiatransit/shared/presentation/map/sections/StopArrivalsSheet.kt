@@ -7,11 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -58,7 +59,6 @@ import com.denis.georgiatransit.shared.presentation.ui.component.ErrorState
 import com.denis.georgiatransit.shared.presentation.ui.component.LoadingState
 import com.denis.georgiatransit.shared.presentation.ui.component.TransitCloseButton
 import com.denis.georgiatransit.shared.presentation.ui.component.routeTitle
-import com.denis.georgiatransit.shared.presentation.ui.theme.TransitShapes
 import com.denis.georgiatransit.shared.presentation.ui.theme.TransitSpacing
 import georgiatransit.shared.generated.resources.Res
 import georgiatransit.shared.generated.resources.map_stop_arrivals_arriving
@@ -319,9 +319,11 @@ private fun StopRouteChip(
     background: Color,
     foreground: Color,
     isSelected: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val selectedLabel = stringResource(Res.string.map_stop_arrivals_selected_route)
     Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = background,
         tonalElevation = if (isSelected) TransitSpacing.ExtraSmall else 0.dp,
@@ -390,10 +392,12 @@ private fun StopArrivalsStatus(sheet: StopArrivalsSheetUi, onRetry: () -> Unit) 
 
 @Composable
 private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: Boolean) {
-    val routeLabel = row.routeBadge?.routeLabel ?: row.routeShortName
-    val routeTitle = row.routeBadge?.let { it.mode.routeTitle(it.routeLabel) }
+    val badge = row.routeBadge
+    val routeLabel = badge?.routeLabel ?: row.routeShortName
+    val routeTitle = badge?.let { it.mode.routeTitle(it.routeLabel) }
         ?: routeLabel ?: stringResource(Res.string.map_stop_arrivals_route_unavailable)
     val direction = row.headsign.takeIf { it.isNotBlank() && !it.equals(routeLabel, ignoreCase = true) }
+    val scheduleTimes = row.scheduleTimes
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
             .testTag(AutomationId.MapStopArrivalsRow)
@@ -401,15 +405,23 @@ private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: 
         horizontalArrangement = Arrangement.spacedBy(TransitSpacing.Small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (row.scheduleTimes != null) {
-            row.routeBadge?.let { badge ->
-                StopRouteChip(badge.routeLabel, Color(badge.backgroundArgb), Color(badge.textArgb), badge.isSelected)
-            } ?: Text(routeTitle)
+        when {
+            badge != null -> StopRouteChip(
+                label = badge.routeLabel,
+                background = Color(badge.backgroundArgb),
+                foreground = Color(badge.textArgb),
+                isSelected = badge.isSelected,
+                modifier = if (scheduleTimes == null) Modifier.clearAndSetSemantics {} else Modifier,
+            )
+            scheduleTimes != null -> Text(routeTitle)
+            else -> Spacer(Modifier.width(40.dp))
+        }
+        if (scheduleTimes != null) {
             val headway = row.headwayMinutes?.let { stringResource(Res.string.map_stop_arrivals_interval, it) }
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                if (row.scheduleTimes.isNotEmpty() || headway == null) {
+                if (scheduleTimes.isNotEmpty() || headway == null) {
                     Text(
-                        row.scheduleTimes.joinToString("   ").ifEmpty { stringResource(Res.string.map_stop_arrivals_time_unavailable) },
+                        scheduleTimes.joinToString("   ").ifEmpty { stringResource(Res.string.map_stop_arrivals_time_unavailable) },
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.End,
                     )
@@ -417,21 +429,6 @@ private fun StopArrivalRow(row: StopArrivalRowUi, showSource: Boolean, isStale: 
                 headway?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End) }
             }
             return@Row
-        }
-        Box(
-            modifier = Modifier.widthIn(min = 40.dp).clearAndSetSemantics {},
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            row.routeBadge?.let { badge ->
-                Surface(shape = TransitShapes.Small, color = Color(badge.backgroundArgb)) {
-                    Text(
-                        badge.routeLabel,
-                        modifier = Modifier.padding(horizontal = TransitSpacing.ExtraSmall),
-                        color = Color(badge.textArgb),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
         }
         Column(
             modifier = Modifier.weight(1f),

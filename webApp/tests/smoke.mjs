@@ -346,6 +346,19 @@ try {
   assert.notEqual(stopOpenEvents()[1].stopOpening.eventId, stopOpenEvents()[0].stopOpening.eventId);
   await tap(testId('dismiss-arrivals'));
   await waitFor('In-app close collapses the panel back to the map', `!${arrivalsPanel} && ${panelCollapsed}`);
+  await waitFor('The stop pin is available for the timetable', async () => Boolean(await stopPinPoint()));
+  fixtureControl.scheduledArrivals = true;
+  await tapAt(await stopPinPoint());
+  await waitFor('The timetable shows one source above the stop name and clock times across midnight', `(() => {
+    const panel = document.querySelector('${testId('arrivals-panel')}');
+    const headerSource = panel?.querySelector('.arrivals-heading > .arrival-source');
+    const time = panel?.querySelector('[data-kind="schedule"]');
+    return headerSource?.nextElementSibling?.matches('h1') && panel.querySelectorAll('.arrival-source').length === 1
+      && time?.textContent.trim().split(/\\s+/).join(' ') === '23:55 00:05';
+  })()`);
+  fixtureControl.scheduledArrivals = false;
+  await tap(testId('dismiss-arrivals'));
+  await waitFor('Closing the timetable returns to the map', `!${arrivalsPanel} && ${panelCollapsed}`);
   let pinPoint;
   await waitFor('The stop pin settles after the ETA camera move', async () => Boolean(pinPoint = await stopPinPoint()));
   const beforeSelection = await mapCenter();

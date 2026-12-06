@@ -75,15 +75,13 @@ internal class StopArrivalsUiMapper(
         val byRoute = items.filter { it.stopId == stopId && !it.cancelled }.groupBy { it.routeId }
         val badgeByRoute = badges.associateBy { it.routeId }
         val zone = TimeZone.of("Asia/Tbilisi")
-        val today = observedAt.toLocalDateTime(zone).date
         val rows = (badgeByRoute.keys + byRoute.keys).map { routeId ->
             val departures = byRoute[routeId].orEmpty()
             val badge = badgeByRoute[routeId] ?: routeDetailsFor(listOf(routeId)).badges.singleOrNull()
             val times = departures.mapNotNull { it.scheduledAt }.filter { it >= observedAt }
                 .distinct().sorted().take(4).map { instant ->
                     val local = instant.toLocalDateTime(zone)
-                    val clock = "${twoDigits(local.hour)}:${twoDigits(local.minute)}"
-                    if (local.date == today) clock else "${twoDigits(local.day)}.${twoDigits(local.month.ordinal + 1)} $clock"
+                    "${twoDigits(local.hour)}:${twoDigits(local.minute)}"
                 }
             StopArrivalRowUi(
                 routeShortName = badge?.routeLabel,

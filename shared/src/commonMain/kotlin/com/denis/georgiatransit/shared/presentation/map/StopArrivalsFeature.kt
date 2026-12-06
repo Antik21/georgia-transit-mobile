@@ -67,7 +67,7 @@ internal class StopArrivalsFeature(
             return sheet.copy(state = StopArrivalsSheetState.Unavailable, isRefreshing = false)
         }
         invalidate()
-        return sheet.copy(isRefreshing = true)
+        return sheet.copy(isRefreshing = sheet.rows.isEmpty())
     }
 
     fun isCurrent(
@@ -108,12 +108,6 @@ internal class StopArrivalsFeature(
                 }
                 if (isCurrentNow()) {
                     when (event) {
-                        is StopArrivalsEvent.Loading -> publish { sheet ->
-                            sheet.copy(
-                                state = if (sheet.rows.isEmpty()) StopArrivalsSheetState.Loading else sheet.state,
-                                isRefreshing = true,
-                            )
-                        }
                         is StopArrivalsEvent.Arrivals -> publish { sheet ->
                             val (updated, blocked) = presentation.apply(
                                 sheet, event.result, request.cityId, current().locale, current().selection,
