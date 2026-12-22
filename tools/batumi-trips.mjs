@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { cityPagePath } from "../landing/locales.js";
+import { byNumber, routeFacts, routeTransfers, russianRoutePage } from "./batumi-route-pages.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const routeNames = read("../transitBff/src/main/resources/transit/batumi/route-names.json");
@@ -9,11 +10,21 @@ export const batumiRoutes = read("./batumi-routes.json").map(route => ({
 }));
 const stops = Object.values(read("../transitBff/src/main/resources/transit/batumi/stop-names.json"));
 const byCode = new Map(stops.map(stop => [stop.code, stop]));
+// Stops missing from the bundled names. Two different stops are published under code 1484.
+for (const [key, name] of Object.entries({
+  "1484-leonidze": "ул. Георгия Леонидзе, 1", 1514: "ул. Жиули Шартавы, 8", 1715: "ул. Жиули Шартавы, 12",
+  1716: "ул. Жиули Шартавы", 1717: "ул. Жиули Шартавы, 18А", 1718: "ул. Жиули Шартавы",
+  1973: "Ахалшени, церковь Преображения", 1974: "ул. Давида Мамуладзе, 19",
+})) if (!byCode.has(key)) byCode.set(key, { code: key.split("-")[0], name: { ru: name } });
 
-// Ordered BFF direction stops checked on 2026-11-25. Each technical direction
+// Ordered BFF direction stops checked on 2026-12-22. Each technical direction
 // contains both legs, with the turning stop shared by the two lists.
 const orders = read("./batumi-route-stop-order.json");
-export const tripNumbers = Object.keys(orders);
+export const tripNumbers = Object.keys(orders).sort(byNumber);
+const translatedTrips = new Set(["10", "16"]);
+export function hasTripPage(number, language) {
+  return language === "ru" ? Object.hasOwn(orders, number) : translatedTrips.has(number);
+}
 const turns = { 10: "1452", 16: "1402" };
 
 const copy = {
@@ -158,11 +169,15 @@ const routeTenCopy = {
   },
 };
 
+export function routesServing(...codes) {
+  return tripNumbers.filter(number => codes.some(code => orders[number].includes(code)));
+}
 export function tripPath(number, language) {
-  return cityPagePath(`batumi-bus-${number}`, language);
+  return cityPagePath(`batumi-bus-${number.toLowerCase()}`, language);
 }
 function stopLabel(code, lang, esc) {
-  return `${esc(byCode.get(code).name[lang])} <small${lang === "ar" ? ' dir="ltr"' : ''}>· ${code}</small>`;
+  const stop = byCode.get(code);
+  return `${esc(stop.name[lang])} <small${lang === "ar" ? ' dir="ltr"' : ''}>· ${stop.code}</small>`;
 }
 export function renderTrips(language, esc) {
   const c = copy[language];
@@ -180,8 +195,13 @@ export function routePage(number, language, esc) {
   const c = copy[language];
   const lang = language === "zh-Hans" ? "zh" : language;
   const route = batumiRoutes.find(r => r.number === number);
+  const name = code => byCode.get(code).name.ru;
+  const pathFor = other => tripPath(other, language);
+  const russian = language === "ru"
+    ? russianRoutePage(number, route, orders, { name, label: code => stopLabel(code, lang, esc), pathFor, esc }) : undefined;
+  if (!translatedTrips.has(number)) return russian;
   const detail = number === "10" ? routeTenCopy[language] : undefined;
-  const title = detail?.title ?? `${c.city} · ${c.bus}${number} · ${route.name[lang]}`;
+  const title = detail?.title ?? russian?.heading ?? `${c.city} · ${c.bus}${number} · ${route.name[lang]}`;
   const outbound = number === "10" ? 0 : 2;
   const sequence = orders[number];
   const turn = sequence.indexOf(turns[number]);
@@ -189,7 +209,8 @@ export function routePage(number, language, esc) {
   const second = sequence.slice(turn);
   const legs = number === "10" ? [second, first] : [first, second];
   const anchors = number === "10" ? ["garden", "airport"] : ["sarpi", "batumi"];
-  const description = detail?.description ?? c.rides[outbound];
+  const intro = detail?.intro ?? c.rides[outbound];
+  const description = detail?.description ?? russian?.description ?? c.rides[outbound];
   const backAnchor = detail ? "batumi-routes" : "how-to-get";
   const arrivalHelp = detail ? `
       <p>${esc(detail.arrival)}</p>
@@ -201,14 +222,16 @@ export function routePage(number, language, esc) {
   const main = `<div class="wrap route-detail">
       <a href="${cityPagePath("batumi", language)}#${backAnchor}">${backArrow} ${c.back}</a>
       <h1>${esc(title)}</h1>
-      <p>${esc(detail?.intro ?? description)}</p>
+      <p>${esc(intro)}</p>${russian ? `
+      ${routeFacts(number, sequence, esc)}` : ""}
       <a class="button city-guide__cta" href="https://app.geotransit.com.ge/?city=batumi&amp;route=${encodeURIComponent(route.id)}" data-analytics-platform="web">${esc(detail?.map ?? c.map)}</a>${arrivalHelp}
       <div class="trip-directions">${legs.map((codes, i) => `<section id="${anchors[i]}">
         <h2>${esc(detail?.directions[i][0] ?? c.directions[outbound + i])}</h2>${detail ? `<p>${esc(detail.directions[i][1])}</p>` : ""}<p>${c.highlights}</p>
         <ol>${keyStops[number][i].map(code => `<li>${stopLabel(code, lang, esc)}</li>`).join("")}</ol>
         <details><summary>${c.list} (${codes.length})</summary>
           <ol>${codes.map(code => `<li>${stopLabel(code, lang, esc)}</li>`).join("")}</ol>
-        </details></section>`).join("\n")}</div>
+        </details></section>`).join("\n")}</div>${russian ? `
+      ${routeTransfers(number, orders, name, pathFor, esc)}` : ""}
     </div>`;
-  return { title: `${title} | Georgia Transit`, description, main };
+  return { heading: title, title: `${title} | Georgia Transit`, description, main };
 }

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { batumiRoutes, tripPath } from "./batumi-trips.mjs";
+import { batumiRoutes, hasTripPage, tripPath } from "./batumi-trips.mjs";
+import { interval, intervalLabel } from "./batumi-route-pages.mjs";
 
 // Canonical route IDs and direction names from the production Transit BFF, 2026-11-25.
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -41,6 +42,10 @@ const zugdidiCopy = {
   "zh-Hans": ["打开祖格迪迪公交地图", "祖格迪迪公交线路", "0.80 拉里", "市内公交单程票价为 0.80 拉里。前往村庄的线路按路线收费，单程为 1 或 1.50 拉里。可使用格鲁吉亚银行发行的 Visa 或 Mastercard，也可通过绑定该卡的 Apple Pay 或 Google Pay 付款。"],
 };
 
+const russianBatumiPayment = {
+  payment: "Столько стоит поездка по пополняемой транспортной карте — и в больших автобусах, и в муниципальных микроавтобусах. Саму карту выдают бесплатно. Можно приложить к валидатору и банковскую карту или телефон с Apple Pay или Google Pay, но тогда могут списать больше: путеводители называют около 1 ₾.",
+  checked: "Проверено 22 декабря 2026",
+};
 const cityCopy = { kutaisi: kutaisiCopy, zugdidi: zugdidiCopy };
 const fareDecisions = { batumi: "6766870", kutaisi: "5709565", zugdidi: "6885611" };
 
@@ -49,6 +54,7 @@ export function routeGuide(city, language, escape, featuredNumber) {
   if (!routes) return null;
   const [batumiButton, batumiHeading, more, fare, batumiPrice, batumiPayment, decision, card, checked] = labels[language];
   const [button, heading, price, payment] = cityCopy[city]?.[language] ?? [batumiButton, batumiHeading, batumiPrice, batumiPayment];
+  const russianBatumi = city === "batumi" && language === "ru";
   const map = `https://app.geotransit.com.ge/?city=${city}`;
   const featuredRoute = featuredNumber ? routes.find(route => route.number === featuredNumber) : undefined;
   const orderedRoutes = featuredRoute ? [featuredRoute, ...routes.filter(route => route !== featuredRoute)] : routes;
@@ -56,9 +62,14 @@ export function routeGuide(city, language, escape, featuredNumber) {
   const detailArrow = language === "ar" ? "←" : "→";
   const rows = orderedRoutes.map(route => {
     const name = route.name[language === "zh-Hans" ? "zh" : language];
-    const href = route === featuredRoute ? tripPath(route.number, language) : `${map}&amp;route=${encodeURIComponent(route.id)}`;
-    const arrow = route === featuredRoute ? detailArrow : "↗";
-    return `<li><a href="${href}"><b${numberDirection}>${escape(route.number)}</b><span>${escape(name)}</span><span aria-hidden="true">${arrow}</span></a></li>`;
+    const live = `${map}&amp;route=${encodeURIComponent(route.id)}`;
+    const hasPage = city === "batumi" && hasTripPage(route.number, language);
+    const headway = russianBatumi ? interval(route.number) : undefined;
+    const every = headway ? ` <small>Интервал ${intervalLabel(headway.minutes)}</small>` : "";
+    const row = `<a href="${hasPage ? tripPath(route.number, language) : live}"><b${numberDirection}>${escape(route.number)}</b><span>${escape(name)}${every}</span><span aria-hidden="true">${hasPage ? detailArrow : "↗"}</span></a>`;
+    return russianBatumi
+      ? `<li class="route-row">${row}<a class="route-row__map" href="${live}" aria-label="Автобус №${escape(route.number)} на карте" data-analytics-platform="web">Карта ↗</a></li>`
+      : `<li>${row}</li>`;
   });
   const paymentSource = language === "ru" ? "https://visitbatumi.com/ru/munitsipalnyi-transport-666" : "https://visitbatumi.com/en/public-transport-981";
   const html = `<div class="wrap route-guide">
@@ -70,11 +81,11 @@ export function routeGuide(city, language, escape, featuredNumber) {
       <section class="route-fare" aria-labelledby="${city}-fare">
         <h2 id="${city}-fare">${fare}</h2>
         <strong>${price}</strong>
-        <p>${payment}</p>
+        <p>${russianBatumi ? russianBatumiPayment.payment : payment}</p>
         <a href="https://matsne.gov.ge/ka/document/view/${fareDecisions[city]}">${decision}</a>
         <a href="https://bankofgeorgia.ge/blog/ganatleba/finansuri-ganatleba/municipalur-transportshi-saqartvelos-bankis-baratit-gadaxdis-shesadzlebloba-kidev-ramdenime-qalaqshi-gachnda/">Bank of Georgia · Visa, Mastercard, Apple Pay, Google Pay</a>${city === "batumi" ? `
         <a href="${paymentSource}">${card} · Visit Batumi</a>` : ""}
-        <small>${checked}</small>
+        <small>${russianBatumi ? russianBatumiPayment.checked : checked}</small>
       </section>
     </div>`;
   return { button, map, html };

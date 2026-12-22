@@ -1,11 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { policyTranslations } from "../landing/privacy-locales.js";
 import { cityOverviewLanguage, cityPagePath, commonPageLanguage, translations } from "../landing/locales.js";
 import { borjomiCityPage, borjomiTripPage, borjomiTripPath, borjomiTrips } from "./borjomi-trips.mjs";
 import { renderZugdidiTrips, zugdidiTripPage, zugdidiTripPath, zugdidiTrips } from "./zugdidi-trips.mjs";
 import { kutaisiTripPage, kutaisiTripPath, kutaisiTrips, renderKutaisiTrips } from "./kutaisi-trips.mjs";
-import { renderTrips, routePage, tripNumbers, tripPath } from "./batumi-trips.mjs";
+import { hasTripPage, renderTrips, routePage, tripNumbers, tripPath } from "./batumi-trips.mjs";
+import { batumiQuestions } from "./batumi-questions.mjs";
 import { routeGuide } from "./landing-route-guide.mjs";
 import { cityCopy } from "./landing-city-copy.mjs";
 
@@ -35,8 +37,8 @@ const pages = Object.fromEntries(
   languages.map(language => [language, language === "en" ? "/" : `/${language.toLowerCase()}.html`]),
 );
 
-function guidePaths(city, pathFor) {
-  const supported = city === "batumi" ? languages : commonLanguages;
+function guidePaths(city, pathFor, hasPage = () => true) {
+  const supported = (city === "batumi" ? languages : commonLanguages).filter(hasPage);
   return Object.fromEntries(supported.map(language => [language, pathFor(language)]));
 }
 
@@ -44,15 +46,32 @@ function escapeHtml(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 }
 
+// English opens the visitor's saved language unless the link names it.
+function homePath(language) {
+  return language === "en" ? "/?lang=en" : pages[language];
+}
+
+function breadcrumbs(items) {
+  const list = {
+    "@context": "https://schema.org", "@type": "BreadcrumbList",
+    itemListElement: items.map(([name, path], index) =>
+      ({ "@type": "ListItem", position: index + 1, name, item: site + path })),
+  };
+  return `<script type="application/ld+json">${JSON.stringify(list).replaceAll("<", "\\u003c")}</script>`;
+}
+
 function searchTags(path, paths) {
   const canonical = site + path;
-  return [
-    `<link rel="canonical" href="${canonical}">`,
-    `<meta property="og:url" content="${canonical}">`,
+  const alternates = Object.keys(paths).length > 1 ? [
     ...Object.entries(paths).map(([language, href]) =>
       `<link rel="alternate" hreflang="${language}" href="${site}${href}">`,
     ),
     `<link rel="alternate" hreflang="x-default" href="${site}${paths.en}">`,
+  ] : [];
+  return [
+    `<link rel="canonical" href="${canonical}">`,
+    `<meta property="og:url" content="${canonical}">`,
+    ...alternates,
   ];
 }
 
@@ -144,17 +163,22 @@ function renderCity(city, language, paths) {
     </section>
     ${guideBlocks.filter(Boolean).map(block => block + "\n    ").join("")}<div class="wrap city-guide__sections">
       ${guideSections}
-    </div>`;
+    </div>${city === "batumi" && language === "ru" ? `\n    ${batumiQuestions(esc)}` : ""}`;
   return guideShell(city, language, paths, { title, description, main });
 }
 
-function guideShell(city, language, paths, { title, description, main }) {
+function guideShell(city, language, paths, { title, description, main, heading }) {
   const copy = translations[language];
   const esc = escapeHtml;
   const siteLanguage = commonPageLanguage(language);
-  const home = `${pages[language]}?lang=${language}`;
+  const home = homePath(language);
+  const cityPath = cityPagePath(city, language);
+  const trail = [["Georgia Transit", pages[language]], [copy[city], cityPath]];
+  if (paths[language] !== cityPath) trail.push([heading ?? title.split(" | ")[0], paths[language]]);
   const direction = language === "ar" ? ' dir="rtl"' : "";
-  const localeLinks = Object.entries(paths).map(([tag, href]) => {
+  const cityLanguages = city === "batumi" ? languages : commonLanguages;
+  const localeLinks = cityLanguages.map(tag => {
+    const href = paths[tag] ?? cityPagePath(city, tag);
     const current = tag === language ? ' aria-current="page"' : "";
     const localeDirection = tag === "ar" ? ' dir="rtl"' : "";
     return `<a href="${href}" lang="${tag}" hreflang="${tag}"${localeDirection} data-analytics-language="${tag}"${current}>${esc(languageLabels[tag])}</a>`;
@@ -178,6 +202,7 @@ function guideShell(city, language, paths, { title, description, main }) {
   <meta property="og:site_name" content="Georgia Transit">
   <meta property="og:image" content="${site}/assets/screens/${shareImage}.webp">
   ${searchTags(paths[language], paths).join("\n  ")}
+  ${breadcrumbs(trail)}
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/brand/icon-192.png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Noto+Sans+Georgian:wght@400;600;700;800&amp;display=swap">
@@ -224,7 +249,23 @@ function guideShell(city, language, paths, { title, description, main }) {
 `;
 }
 
+// Dates in the sitemap move only when the page itself changes.
+const revisionsUrl = new URL("landing-revisions.json", import.meta.url);
+const revisions = existsSync(revisionsUrl) ? JSON.parse(readFileSync(revisionsUrl, "utf8")) : {};
+const published = {};
+function lastModified(path) {
+  const { hash } = published[path];
+  if (revisions[path]?.hash !== hash) {
+    if (check) throw new Error(`${path} has no current revision. Run node tools/build-landing-seo.mjs.`);
+    revisions[path] = { hash, date: new Date().toISOString().slice(0, 10) };
+  }
+  return revisions[path].date;
+}
+
 function output(file, content) {
+  published[file === "index.html" ? "/" : `/${file}`] = {
+    hash: createHash("sha256").update(content).digest("hex").slice(0, 16),
+  };
   const url = new URL(file, landing);
   if (!check) {
     writeFileSync(url, content);
@@ -262,14 +303,14 @@ for (const city of cities) {
     sitemapPaths.push(path);
   }
 }
-for (const [city, trips, pathFor, pageFor] of [
+for (const [city, trips, pathFor, pageFor, hasPage = () => true] of [
   ["borjomi", borjomiTrips, borjomiTripPath, borjomiTripPage],
-  ["batumi", tripNumbers, tripPath, routePage],
+  ["batumi", tripNumbers, tripPath, routePage, hasTripPage],
   ["zugdidi", zugdidiTrips, zugdidiTripPath, zugdidiTripPage],
   ["kutaisi", kutaisiTrips, kutaisiTripPath, kutaisiTripPage],
 ]) {
   for (const trip of trips) {
-    const paths = guidePaths(city, language => pathFor(trip, language));
+    const paths = guidePaths(city, language => pathFor(trip, language), language => hasPage(trip, language));
     for (const [language, path] of Object.entries(paths)) {
       output(path.slice(1), guideShell(city, language, paths, pageFor(trip, language, escapeHtml)));
       sitemapPaths.push(path);
@@ -279,8 +320,12 @@ for (const [city, trips, pathFor, pageFor] of [
 output("sitemap.xml", [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ...sitemapPaths.map(path => `  <url><loc>${site}${path}</loc></url>`),
+  ...sitemapPaths.map(path => `  <url><loc>${site}${path}</loc><lastmod>${lastModified(path)}</lastmod></url>`),
   "</urlset>",
   "",
 ].join("\n"));
 output("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
+if (!check) {
+  const current = Object.fromEntries(sitemapPaths.map(path => [path, revisions[path]]));
+  writeFileSync(revisionsUrl, `{\n${Object.entries(current).map(([path, revision]) => `  ${JSON.stringify(path)}: ${JSON.stringify(revision)}`).join(",\n")}\n}\n`);
+}

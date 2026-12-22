@@ -394,3 +394,21 @@ a { color: var(--link); }
 .trip-directions li { padding-block: 4px; }
 .trip-directions summary { color: var(--link); cursor: pointer; font-weight: 600; padding-block: 10px; }
 @media (max-width: 760px) { .trip-grid, .trip-directions { grid-template-columns: 1fr; } }
+
+.route-guide .route-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--edge); }
+.route-guide .route-row a { border-bottom: 0; }
+.route-guide .route-row small { display: block; color: var(--muted); }
+.route-guide .route-row .route-row__map { display: block; padding: 12px 4px 12px 12px; color: var(--link); font-weight: 600; white-space: nowrap; }
+.route-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-block: 18px; }
+.route-facts dt { color: var(--muted); font-size: 0.875rem; }
+.route-facts dd { margin: 2px 0 0; font-weight: 600; }
+.route-facts a, .route-transfers a, .city-questions a { text-underline-offset: 4px; }
+.route-transfers { margin-top: clamp(28px, 4vw, 44px); }
+.route-transfers h2, .city-questions h2 { font-size: clamp(24px, 3vw, 36px); }
+.route-transfers ul { list-style: none; margin: 14px 0 0; padding: 0; }
+.route-transfers li { padding-block: 8px; border-bottom: 1px solid var(--edge); line-height: 1.9; }
+.route-transfers b { margin-inline-end: 8px; }
+.city-questions { padding-bottom: clamp(44px, 7vw, 86px); }
+.city-questions article { max-width: 75ch; margin-top: 22px; }
+.city-questions h3 { font-size: 1.2rem; }
+.city-questions p { margin-top: 6px; line-height: 1.7; }
