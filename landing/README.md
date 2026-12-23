@@ -39,7 +39,10 @@ For local browser tests, intercept this endpoint when using a static preview ser
 
 The localized landing, city, route and privacy pages, `robots.txt`, and `sitemap.xml` are generated alongside the
 English landing page so Render can serve them as static files. City copy lives in
-[`tools/landing-city-copy.mjs`](../tools/landing-city-copy.mjs). After editing page copy or the
+[`tools/landing-city-copy.mjs`](../tools/landing-city-copy.mjs). Every Batumi line has a Russian page
+from [`tools/batumi-route-pages.mjs`](../tools/batumi-route-pages.mjs); lines 10 and 16 are available in
+all languages. Intervals come only from the municipal route annexes. Sitemap dates are kept in
+[`tools/landing-revisions.json`](../tools/landing-revisions.json) and change with the page. After editing page copy or the
 landing HTML, run `node tools/build-landing-seo.mjs` from the repository root with Node.js 22 or
 later. Run it with `--check` to verify the checked-in output.
 
