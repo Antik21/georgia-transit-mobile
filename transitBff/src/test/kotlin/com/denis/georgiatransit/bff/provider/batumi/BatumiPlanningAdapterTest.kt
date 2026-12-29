@@ -7,6 +7,7 @@ import com.denis.georgiatransit.bff.planning.JourneyPlanQuery
 import com.denis.georgiatransit.bff.planning.PlanningBudget
 import com.denis.georgiatransit.bff.provider.BatumiAllBusesClient
 import com.denis.georgiatransit.bff.provider.BatumiThetaCatalogClient
+import com.denis.georgiatransit.bff.provider.BatumiThetaCatalogParser
 import com.denis.georgiatransit.bff.provider.BatumiThetaTransitProviderAdapter
 import com.denis.georgiatransit.bff.provider.JourneyQuery
 import com.denis.georgiatransit.bff.provider.ProviderRegistry
@@ -42,6 +43,17 @@ class BatumiPlanningAdapterTest {
     private class StubAllBusesClient(private val payload: String) : BatumiAllBusesClient {
         override suspend fun getAllBuses(): String = payload
         override fun close() = Unit
+    }
+
+    @Test
+    fun `catalog accepts a multi-megabyte schedule alongside routes and stops`() {
+        val schedules = "x".repeat(3 * 1024 * 1024)
+        val payload = catalogPayload.replaceFirst("\"routesNames\":", "\"tripSchedules\":{\"1\":\"$schedules\"},\"routesNames\":")
+
+        val catalog = BatumiThetaCatalogParser.parse(payload, PlanNow)
+
+        assertEquals("1", catalog.routes.single().shortName)
+        assertEquals(line.size, catalog.stops.size)
     }
 
     @Test
