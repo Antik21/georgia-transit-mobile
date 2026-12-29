@@ -70,6 +70,8 @@ import org.slf4j.LoggerFactory
 private const val BatumiCityId = KnownCityIds.Batumi
 private const val BatumiProviderId = "theta"
 internal const val BatumiMaximumBodyBytes = 2 * 1024 * 1024
+// Theta includes trip schedules in the catalog even though this adapter does not use them.
+private const val BatumiMaximumCatalogBodyBytes = 8 * 1024 * 1024
 internal const val BatumiMaximumRoutes = 128
 private const val BatumiMaximumStops = 2_000
 private const val BatumiMaximumStringBytes = 512
@@ -598,7 +600,7 @@ internal class BatumiThetaClient(private val activation: BatumiThetaActivationCo
     override suspend fun getDbData(): String = try {
         http.prepareGet { url(activation.baseUrl.toString() + "/getDbData") }.execute { response ->
             if (response.status != HttpStatusCode.OK) throw ProviderUnavailable("Batumi catalog upstream is unavailable")
-            response.readBoundedUtf8(BatumiMaximumBodyBytes)
+            response.readBoundedUtf8(BatumiMaximumCatalogBodyBytes)
         }
     } catch (exception: CancellationException) { throw exception
     } catch (_: HttpRequestTimeoutException) { throw ProviderTimeout("Batumi catalog timed out")
@@ -673,7 +675,7 @@ private suspend fun io.ktor.client.statement.HttpResponse.readBoundedUtf8(limit:
 
 internal object BatumiThetaCatalogParser {
     fun parse(payload: String, observedAt: Instant): BatumiCatalog {
-        if (payload.toByteArray(StandardCharsets.UTF_8).size > BatumiMaximumBodyBytes) invalid()
+        if (payload.toByteArray(StandardCharsets.UTF_8).size > BatumiMaximumCatalogBodyBytes) invalid()
         val root = try { BatumiJson.parseToJsonElement(payload).objectValue() } catch (_: Exception) { invalid() }
         val data = (root["data"] as? JsonObject) ?: root
         val rawRoutes = data.collection("routesNames")
